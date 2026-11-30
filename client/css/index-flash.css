@@ -1,0 +1,198 @@
+/* index-flash.css — mục Flash Sale trên trang chủ (pages/index.ejs, div#flash-sale).
+
+   Khối này là một .main-content riêng đứng trước New Arrivals, nên lưới, ảnh 3:4, tên
+   sản phẩm và tiêu đề h4 lấy nguyên từ global.css. File này chỉ thêm phần riêng: hàng
+   tiêu đề, đồng hồ, carousel, badge và dòng giá.
+
+   Màu: nền trang chủ tối cố định, nên mọi màu ở đây là token HẰNG SỐ (--c-home-*,
+   --c-flash-* trong tokens.css) — trang chủ trông giống hệt nhau ở light và dark.
+
+   Carousel: một cơ chế cho mọi màn hình — .flash-viewport cuộn ngang (overflow-x +
+   scroll-snap). Desktop thấy đúng 5 thẻ, cùng độ rộng và khoảng cách với lưới 5 cột của
+   New Arrivals (.main-content ul.products: padding 0 24px, gap 24px). Từ 900px trở
+   xuống ẩn nút mũi tên, vuốt ngang, thẻ thứ 4 (hoặc thứ 3) lộ một phần để báo là vuốt
+   được. Độ rộng thẻ tính bằng cqw theo .flash-carousel (container-type: inline-size). */
+
+/* hidden phải thắng mọi display đặt bên dưới (nhãn, nút mũi tên, badge). */
+.flash-sale [hidden] { display: none !important; }
+
+/* Hero -> Flash Sale: 48px (padding-top của .main-content). Flash Sale -> New Arrivals:
+   bỏ padding-bottom ở đây, còn đúng 48px padding-top của New Arrivals (không thành 96px). */
+.main-content.flash-sale { padding-bottom: 0; }
+
+/* ===== Hàng tiêu đề ===== */
+.main-content .headline.flash-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+    text-align: left;
+    padding: 0 24px 16px;            /* thẳng mép trái/phải với thẻ đầu/cuối */
+}
+
+.flash-countdown {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+}
+.flash-label {
+    color: var(--c-home-ink);
+    font-size: 13px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+}
+.flash-clock {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.flash-cell {
+    min-width: 34px;
+    padding: 5px 6px;
+    background: var(--c-home-cta-bg);
+    color: var(--c-home-cta-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.flash-sep {
+    color: var(--c-home-ink);
+    font-weight: 600;
+}
+
+.flash-more {
+    margin-left: auto;               /* sát mép phải; hết chỗ thì xuống dòng, không đè đồng hồ */
+    color: var(--c-home-ink);
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.flash-more:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ===== Carousel ===== */
+.flash-carousel {
+    position: relative;
+    container-type: inline-size;
+}
+.flash-viewport {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 24px;     /* = padding ngang của ul.products */
+    scroll-behavior: smooth;
+    padding-block: 4px;              /* chừa chỗ cho vòng focus, không bị cắt mép trên/dưới */
+    scrollbar-width: none;
+}
+.flash-viewport::-webkit-scrollbar { display: none; }
+
+/* display:grid, gap 24px, padding 0 24px giữ nguyên từ global.css (!important ở đó).
+   Ở đây chỉ đổi sang xếp theo cột, rộng theo nội dung để cuộn ngang. */
+.main-content .flash-viewport ul.products {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100cqw - 144px) / 5);   /* 144 = 2×24 padding + 4×24 gap */
+    width: max-content;
+    min-width: 100%;
+}
+.main-content .flash-viewport ul.products > li { scroll-snap-align: start; }
+
+.flash-nav {
+    position: absolute;
+    z-index: 3;
+    /* giữa chiều cao ảnh 3:4: (độ rộng thẻ × 4/3) / 2, cộng 4px padding-block */
+    top: calc((100cqw - 144px) / 5 * 2 / 3 + 4px);
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--c-home-cta-bg);
+    color: var(--c-home-cta-ink);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
+}
+.flash-prev { left: 4px; }
+.flash-next { right: 4px; }
+.flash-nav:hover { background: var(--c-home-ink); }
+
+/* ===== Thẻ sản phẩm ===== */
+.flash-badge {
+    position: absolute;
+    top: 10px;
+    z-index: 2;                      /* trên lớp phủ hover .product-thumb::after (z-index 1) */
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .5px;
+    line-height: 1.3;
+}
+.flash-badge-pct {
+    left: 10px;
+    background: var(--c-flash-badge-bg);
+    color: var(--c-flash-badge-ink);
+}
+.flash-badge-soldout {
+    right: 10px;
+    background: var(--c-home-cta-bg);
+    color: var(--c-home-cta-ink);
+    border: 1px solid var(--c-home-cta-ink);   /* tách badge khỏi ảnh nền sáng */
+    text-transform: uppercase;
+}
+/* Nền khung ảnh mặc định là --c-cream (đổi theo theme) — ảnh hết hàng mờ đi sẽ lộ nền đó,
+   nên khung ảnh Flash Sale dùng nền hằng số để giống nhau ở light và dark. color: link
+   ảnh không đặt màu thì lấy màu link mặc định của trình duyệt (đổi theo color-scheme),
+   lộ ra ở chữ alt khi ảnh lỗi. */
+.flash-sale .product-item .product-thumb {
+    background: var(--c-home-cta-bg);
+    color: var(--c-home-cta-ink);
+}
+.flash-sale .product-item.is-soldout .product-thumb img { opacity: .55; }
+
+.flash-sale .product-price .price-default {
+    color: var(--c-home-muted);
+    text-decoration: line-through;
+    margin-right: 6px;
+}
+.flash-sale .product-price .price-sale {
+    color: var(--c-flash-sale);
+    font-weight: 600;
+}
+
+/* ===== Focus ===== */
+.flash-more:focus-visible,
+.flash-nav:focus-visible,
+.flash-sale .product-item a:focus-visible {
+    outline: 2px solid var(--c-home-ink);
+    outline-offset: 2px;     /* 2 + 2px vừa trong padding-block 4px của .flash-viewport */
+}
+
+/* ===== Tablet / mobile: cùng breakpoint với lưới New Arrivals (900 / 600) ===== */
+@media (max-width: 900px) {
+    .flash-nav { display: none !important; }
+    /* 24 padding trái + 3 thẻ + 3 gap + 0,3 thẻ = 100cqw */
+    .main-content .flash-viewport ul.products { grid-auto-columns: calc((100cqw - 96px) / 3.3); }
+}
+@media (max-width: 600px) {
+    .main-content .headline.flash-head { padding: 0 16px 16px; gap: 10px 16px; }
+    .flash-viewport { scroll-padding-inline: 16px; }
+    /* ul.products có padding 0 16px ở breakpoint này: 16 + 2 thẻ + 2 gap + 0,3 thẻ */
+    .main-content .flash-viewport ul.products { grid-auto-columns: calc((100cqw - 64px) / 2.3); }
+    /* Thẻ hẹp: giá luôn 2 dòng (gốc trên, sale dưới) ở MỌI thẻ để các thẻ cao bằng nhau,
+       thay vì thẻ giá dài tự xuống dòng còn thẻ giá ngắn thì không. */
+    .flash-sale .product-price .price-default,
+    .flash-sale .product-price .price-sale { display: block; }
+    .flash-sale .product-price .price-default { margin-right: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flash-viewport { scroll-behavior: auto; }
+}

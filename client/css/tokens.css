@@ -19,6 +19,7 @@ html[data-theme="light"] {
   --c-line: #e6e3dd;           /* viền */
   --c-accent: #1a1a1a;         /* nền nút chính / nhấn mạnh */
   --c-on-accent: #ffffff;      /* chữ trên nền accent */
+  --c-on-accent-muted: #9a948a; /* chữ phụ trên nền accent: 5.78:1 trên #1a1a1a */
   --c-danger: #a12833;
   --c-success: #2e7d32;
   --c-cream: var(--c-surface); /* alias tương thích code cũ dùng --c-cream */
@@ -41,6 +42,36 @@ html[data-theme="light"] {
   --c-footer-ink: #f4f2ed;
 }
 
+/* Màu trên nền tối cố định của trang chủ (body.home, nền #0e0e0e ở global.css) — HẰNG SỐ,
+   KHÔNG đảo theo theme: nền không đổi thì màu đặt lên nó cũng không được đổi. Trước đây
+   các phần tử này dùng --c-on-accent / --c-bg / --c-ink / --c-muted, sang dark mode thành
+   #141312 (1.04:1, gần như tàng hình). Tương phản trên #0e0e0e:
+     --c-home-ink     #ffffff  19.30:1  chữ, viền, vạch sáng (đúng màu light mode trước đây)
+     --c-home-muted   #9a948a   6.41:1  chữ phụ (#6b6b6b của light chỉ 3.62:1)
+     --c-home-bg      #0e0e0e           nền tối: panel menu mobile, chữ trên nền --c-home-ink
+                                         (nút "Shop Now" khi hover, 19.30:1)
+     --c-home-cta-bg  #f2efe8  16.81:1  nền + viền + viền focus nút Contact (nổi trên nền tối)
+     --c-home-cta-ink #141312           chữ nút Contact (16.16:1 trên --c-home-cta-bg) */
+:root {
+  --c-home-ink:     #ffffff;
+  --c-home-muted:   #9a948a;
+  --c-home-bg:      #0e0e0e;
+  --c-home-cta-bg:  #f2efe8;
+  --c-home-cta-ink: #141312;
+}
+
+/* Flash Sale trang chủ (css/index-flash.css) — HẰNG SỐ, cùng lý do với --c-home-*:
+     --c-flash-sale      #c9706f  giá sale, đỏ đất trầm: 5.54:1 trên #0e0e0e
+     --c-flash-badge-bg  #8c2a32  nền badge "-X%" (đỏ rượu)
+     --c-flash-badge-ink #f4f2ed  chữ badge: 7.53:1 trên --c-flash-badge-bg
+   Badge "Hết hàng" dùng --c-home-cta-bg / --c-home-cta-ink (sáng, trung tính) để khác
+   hẳn badge "-X%". */
+:root {
+  --c-flash-sale:      #c9706f;
+  --c-flash-badge-bg:  #8c2a32;
+  --c-flash-badge-ink: #f4f2ed;
+}
+
 /* Nút social login (brand mark bên thứ 3, vd Apple) — HẰNG SỐ, luôn là chip SÁNG ở cả 2 theme. */
 :root {
   --c-social-bg:  #ffffff;
@@ -55,7 +86,8 @@ html[data-theme="dark"] {
   --c-line: #2a2825;
   --c-accent: #f2efe8;         /* nút chính đảo màu ở dark */
   --c-on-accent: #141312;
-  --c-danger: #e0656f;         /* sáng hơn cho đủ contrast trên nền tối */
+  --c-on-accent-muted: #625d56; /* chữ phụ trên nền accent: 5.68:1 trên #f2efe8 */
+  --c-danger: #e0656f;        /* sáng hơn cho đủ contrast trên nền tối */
   --c-success: #6fbf73;
   --c-cream: var(--c-surface);
 

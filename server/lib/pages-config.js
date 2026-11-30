@@ -128,7 +128,7 @@ module.exports = {
   index: {
     view: 'index', headerVariant: 'home',
     title: 'BREEZE - Thời trang', i18nTitle: 'title.index',
-    bodyClass: 'home', pageCss: ['index-slide.css'],
+    bodyClass: 'home', pageCss: ['index-slide.css', 'index-flash.css'], pageJs: ['page-index-flash.js'],
   },
 
   /* --- Trang có tham số URL ----------------------------------------------------

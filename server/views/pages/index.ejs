@@ -42,6 +42,57 @@
       <script src="js/page-index-slider.js"></script>
 
 
+    <!-- Flash Sale — ẩn sẵn (hidden), JS bỏ hidden khi có sản phẩm khuyến mãi.
+         Là một .main-content riêng đứng trước New Arrivals nên dùng lại nguyên style
+         .headline / ul.products / .product-item; phần riêng (hàng tiêu đề, đồng hồ,
+         carousel, badge, giá) nằm ở css/index-flash.css.
+         Dùng div + role="region", KHÔNG dùng section: global.css có
+         section:not(.hero) { padding-block } đè padding 48px của .main-content. -->
+    <div class="main-content flash-sale" id="flash-sale" role="region" aria-labelledby="flash-sale-title" hidden>
+        <div class="headline flash-head reveal">
+            <h4 id="flash-sale-title" data-i18n="ix.flashTitle">Flash Sale</h4>
+            <div class="flash-countdown">
+                <!-- Hai nhãn chung một vị trí: đang đếm hiện "Kết thúc sau", hết giờ hiện "Đã kết thúc".
+                     3 ô số luôn hiện, hết giờ thì đứng ở 00:00:00. -->
+                <span class="flash-label flash-ends-in" data-i18n="ix.flashEndsIn">Kết thúc sau</span>
+                <span class="flash-label flash-ended" data-i18n="ix.flashEnded" hidden>Đã kết thúc</span>
+                <span class="flash-clock" role="timer" aria-live="off" aria-label="Thời gian còn lại của Flash Sale" data-i18n-aria="ix.flashTimerAria">
+                    <span class="flash-cell" data-unit="h">01</span><span class="flash-sep" aria-hidden="true">:</span><span class="flash-cell" data-unit="m">00</span><span class="flash-sep" aria-hidden="true">:</span><span class="flash-cell" data-unit="s">00</span>
+                </span>
+            </div>
+            <a class="flash-more" href="<%= R.href('sale') %>"><span data-i18n="ix.flashMore">Xem thêm khuyến mãi</span> <span aria-hidden="true">›</span></a>
+        </div>
+
+        <div class="flash-carousel">
+            <button type="button" class="flash-nav flash-prev" aria-label="Sản phẩm trước" data-i18n-aria="ix.flashPrev" hidden><span aria-hidden="true">‹</span></button>
+            <div class="flash-viewport">
+                <ul class="products" data-no-cart></ul>
+            </div>
+            <button type="button" class="flash-nav flash-next" aria-label="Sản phẩm tiếp theo" data-i18n-aria="ix.flashNext" hidden><span aria-hidden="true">›</span></button>
+        </div>
+
+        <!-- Khuôn 1 thẻ: JS clone rồi điền ảnh, tên, giá, link product.html?id=.
+             Cấu trúc như thẻ New Arrivals + badge "-X%", badge "Hết hàng", dòng giá.
+             data-i18n trong template KHÔNG được applyUI quét — JS tự dịch sau khi clone. -->
+        <template id="flash-card-template">
+            <li>
+                <div class="product-item">
+                    <div class="product-top">
+                        <a class="product-thumb">
+                            <img alt="">
+                            <span class="flash-badge flash-badge-pct"></span>
+                            <span class="flash-badge flash-badge-soldout" data-i18n="sr.soldOut" hidden>Hết hàng</span>
+                        </a>
+                    </div>
+                    <div class="product-info">
+                        <a class="product-name"></a>
+                        <div class="product-price"><span class="price-default"></span> <span class="price-sale"></span></div>
+                    </div>
+                </div>
+            </li>
+        </template>
+    </div>
+
     <!-- Main content -->
     <div class="main-content">
         <div class="headline reveal">

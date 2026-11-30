@@ -53,7 +53,9 @@
    
   /* (Đã bỏ hiệu ứng .fade cũ giật từ opacity .4 — thay bằng crossfade mượt ở khối .hero bên dưới) */
 
-/* ===== HERO FULL-BLEED (chỉ trang chủ) ===== */
+/* ===== HERO FULL-BLEED (chỉ trang chủ) =====
+   Nền trang chủ tối cố định (không đổi theo theme) nên màu chữ/viền/nền ở file này dùng
+   token hằng số --c-home-* (tokens.css), không dùng token đảo theo theme như --c-bg. */
 body.home { padding-top: 0; }                 /* huỷ đệm 70px → hero chạm mép trên */
 
 /* navbar trong suốt đè lên ảnh */
@@ -77,7 +79,7 @@ body.home .box { right: 58px; }               /* search: kề trái icon tài kh
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--c-bg);
+  color: var(--c-home-ink);
   font-size: 19px;
   text-decoration: none;
   z-index: 2;
@@ -97,7 +99,7 @@ body.home .logo .brand {                       /* logo serif */
   font-weight: 500;
   font-size: clamp(30px, 3.2vw, 44px);
   letter-spacing: 12px;
-  text-transform: uppercase; color: var(--c-bg);
+  text-transform: uppercase; color: var(--c-home-ink);
   padding-left: 12px;                          /* bù letter-spacing để chữ vẫn cân giữa */
 }
 body.home header .menu li a {                  /* nav: sans, HOA, giãn chữ */
@@ -149,19 +151,19 @@ body.home header .menu li a {                  /* nav: sans, HOA, giãn chữ */
 /* overlay canh giữa-dưới */
 .hero-content {
   position: absolute; z-index: 3; left: 0; right: 0; bottom: 16%;
-  text-align: center; color: var(--c-bg); padding: 0 20px;
+  text-align: center; color: var(--c-home-ink); padding: 0 20px;
 }
 .hero-eyebrow { font-family: var(--font-ui); text-transform: uppercase; letter-spacing: 4px; font-size: 13px; margin-bottom: 16px; opacity: .9; }
 .hero-title  { font-family: var(--font-display); font-weight: 500; letter-spacing: 1px; line-height: 1.05; font-size: clamp(40px,6.5vw,88px); margin-bottom: 30px; }
 .hero-btn    {
   display: inline-block; padding: 15px 46px;
   font-family: var(--font-ui);
-  background: transparent; color: var(--c-bg);
-  border: 1px solid var(--c-bg);
+  background: transparent; color: var(--c-home-ink);
+  border: 1px solid var(--c-home-ink);
   text-transform: uppercase; letter-spacing: 2px; font-size: 12px; font-weight: 500;
   transition: background .4s var(--ease), color .4s var(--ease);
 }
-.hero-btn:hover { background: var(--c-bg); color: var(--c-ink); }
+.hero-btn:hover { background: var(--c-home-ink); color: var(--c-home-bg); }
 
 /* dots dời sang phải để nhường chỗ giữa cho scroll indicator */
 .hero-dots { position: absolute; z-index: 3; right: 44px; bottom: 40px; left: auto; text-align: right; }
@@ -171,7 +173,7 @@ body.home header .menu li a {                  /* nav: sans, HOA, giãn chữ */
   position: absolute; z-index: 3; left: 50%; bottom: 26px;
   transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 12px;
-  color: var(--c-bg); pointer-events: none;
+  color: var(--c-home-ink); pointer-events: none;
   transition: opacity .5s var(--ease);
 }
 .hero-scroll-label {
@@ -186,7 +188,7 @@ body.home header .menu li a {                  /* nav: sans, HOA, giãn chữ */
 .hero-scroll-line::after {
   content: ""; position: absolute; left: 0; top: 0;
   width: 100%; height: 40%;
-  background: var(--c-bg);
+  background: var(--c-home-ink);
   animation: heroScrollTravel 2.2s var(--ease) infinite;
 }
 @keyframes heroScrollTravel {
@@ -205,7 +207,7 @@ body.home header .menu li a {                  /* nav: sans, HOA, giãn chữ */
   header .menu {
     position: fixed; inset: 0 0 0 auto;
     width: 74%; max-width: 320px;
-    background: var(--c-ink); flex-direction: column;
+    background: var(--c-home-bg); flex-direction: column;
     padding: 90px 28px; gap: 6px;
     transform: translateX(100%); transition: transform .3s ease; z-index: 1001;
   }

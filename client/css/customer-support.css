@@ -36,6 +36,15 @@
     letter-spacing: 1px;
     font-size: 12px;
 }
+/* Trang chủ: nền trang tối cố định (#0e0e0e) nên nút --c-accent (#1a1a1a ở light) chìm
+   vào nền (1.11:1). Dùng nút sáng chữ tối hằng số ở cả 2 theme; viền focus cũng phải sáng
+   vì --c-ink ở light trùng màu nền. Trang khác giữ nguyên rule ở trên. */
+body.home .breeze-support .breeze-support-launcher {
+    border-color: var(--c-home-cta-bg);
+    background: var(--c-home-cta-bg);
+    color: var(--c-home-cta-ink);
+}
+body.home .breeze-support .breeze-support-launcher:focus-visible { outline-color: var(--c-home-cta-bg); }
 .breeze-support-launcher .fa { font-size: 19px; }
 .breeze-support-panel {
     order: -1;

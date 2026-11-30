@@ -747,6 +747,12 @@ ul.products-bottom li .product-info a.product-cat {
     color: var(--c-on-accent) !important;
     display: inline-block !important;
 }
+/* Trang chủ: nền tối cố định -> chữ tiêu đề dùng token hằng số (tokens.css), không đảo
+   theo theme. Khoanh bằng body.home (0,3,2 thắng 0,2,1 ở trên) thay vì sửa rule chung,
+   để các trang khác nạp global.css không bị đổi. */
+body.home .main-content .headline h4 {
+    color: var(--c-home-ink) !important;
+}
 
 /* Layout/ảnh/typography của ul.products trong .main-content được chuẩn hoá
    trong khối "PRODUCT CARD — CHUẨN HOÁ" phía dưới (tránh 2 rule cùng selector
@@ -1118,6 +1124,7 @@ body.category-page .btn-add-cart:hover {
 }
 
 body.home .drawer-trigger {
+    color: var(--c-home-ink);   /* nền trang chủ tối cố định -> token hằng số */
     text-transform: uppercase;
     letter-spacing: 1.5px;
     font-weight: 600;
@@ -1268,7 +1275,7 @@ body.home .drawer-trigger {
 
 .drawer-sub li a {
     display: block;
-    color: var(--c-muted);
+    color: var(--c-on-accent-muted);   /* chữ phụ trên nền --c-accent của .drawer */
     padding: 12px 28px 12px 40px;
     font-size: 14px;
     letter-spacing: .5px;
@@ -1298,7 +1305,7 @@ body.home .drawer-trigger {
 }
 
 .drawer-links li a {
-    color: var(--c-muted);
+    color: var(--c-on-accent-muted);   /* chữ phụ trên nền --c-accent của .drawer */
     font-size: 13px;
     letter-spacing: .5px;
     text-decoration: underline;
@@ -1539,14 +1546,14 @@ body .main-content ul.products li .product-info .product-price,
     margin-top: 6px !important;
 }
 
-/* Trang chủ nền tối: đảo chữ sang sáng cho dễ đọc */
+/* Trang chủ nền tối cố định: chữ dùng token hằng số (tokens.css), không đảo theo theme */
 body.home .main-content ul.products li .product-info a.product-name,
 body.home .product-item .product-info .product-name {
-    color: var(--c-bg) !important;
+    color: var(--c-home-ink) !important;
 }
 body.home .main-content ul.products li .product-info .product-price,
 body.home .product-item .product-info .product-price {
-    color: var(--c-muted) !important;
+    color: var(--c-home-muted) !important;
 }
 
 /* 4. Quick-add: nút cart.js tự chèn — ẩn, trượt lên từ đáy ảnh khi hover card */
