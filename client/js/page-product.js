@@ -312,8 +312,32 @@
         if (e.persisted && !buyNowController && current) { buyNowBusy = false; renderAvailability(current); }
     });
 
+    function flashLabel(saleId) {
+        var api = window.BreezeFlashSale;
+        var st = api && typeof api.get === 'function' ? api.get() : null;
+        var round = st && st.round;
+        if (round && round.kind === 'program' && String(round.flash_sale_id) === String(saleId) &&
+            round.title != null && String(round.title) !== '') return String(round.title);
+        return 'Flash Sale';
+    }
+    function fillFlashLabels(box) {
+        if (!box) return;
+        box.querySelectorAll('.price-flash-label').forEach(function (el) {
+            el.textContent = flashLabel(el.getAttribute('data-sale-id'));
+        });
+    }
+    function flashPriceHTML(p) {
+        return '<span class="price-default">' + money(p.price) + '</span> ' +
+            '<span class="price-sale">' + money(p.flash.flash_price) + '</span> ' +
+            '<span class="price-flash-label" data-sale-id="' + esc(p.flash.sale_id) + '"></span>';
+    }
+
     function renderPrice(p) {
-        if (p.sale_price != null) {
+        priceEl.classList.toggle('is-flash', !!p.flash);
+        if (p.flash) {
+            priceEl.innerHTML = flashPriceHTML(p);
+            fillFlashLabels(priceEl);
+        } else if (p.sale_price != null) {
             priceEl.innerHTML =
                 '<span class="price-default" style="text-decoration:line-through;color:#999;margin-right:10px;">' + money(p.price) + '</span>' +
                 '<span class="price-sale">' + money(p.sale_price) + '</span>';
@@ -356,7 +380,9 @@
 
     function relatedCard(p) {
         var image = p.images && p.images[0];
-        var priceHTML = p.sale_price != null
+        var priceHTML = p.flash
+            ? '<div class="product-price is-flash">' + flashPriceHTML(p) + '</div>'
+            : p.sale_price != null
             ? '<div class="product-price"><span class="price-default">' + money(p.price) + '</span> <span class="price-sale">' + money(p.sale_price) + '</span></div>'
             : '<div class="product-price">' + money(p.price) + '</div>';
         var nm = esc(pName(p));
@@ -379,6 +405,7 @@
                 var ul = document.getElementById('pd-related-list');
                 if (!ul || !relatedProducts.length) return;
                 ul.innerHTML = relatedProducts.map(relatedCard).join('');
+                fillFlashLabels(ul);
                 if (typeof window._injectAddToCartButtons === 'function') window._injectAddToCartButtons();
                 var ct = window.__i18n && window.__i18n.T[currentLang()] && window.__i18n.T[currentLang()].cart;
                 if (ct) ul.querySelectorAll('.btn-add-cart:not(.added)').forEach(function (b) { b.textContent = ct.add; });
@@ -423,6 +450,37 @@
         reviewLabel(deleteConfirm,deleteSubmitting ? 'pd.reviewDeleting' : 'com.delete');
         updateReviewForm();
     });
+
+    var flashPending = false;
+    function refreshForFlash() {
+        if (!current || flashPending) return;
+        flashPending = true;
+        Promise.resolve().then(function () {
+            flashPending = false;
+            var p = current;
+            fetch(API_BASE + '/api/products/' + p.id)
+                .then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                })
+                .then(function (fresh) {
+                    p.price = fresh.price;
+                    p.sale_price = fresh.sale_price;
+                    p.flash = fresh.flash || null;
+                    renderPrice(p);
+                })
+                .catch(function (e) { console.warn('[product] không làm mới được giá:', e && e.message); });
+            loadRelated(p);
+        });
+    }
+    function refillFlashLabels() {
+        fillFlashLabels(priceEl);
+        fillFlashLabels(document.getElementById('pd-related-list'));
+    }
+    document.addEventListener('flashsale:start', refreshForFlash);
+    document.addEventListener('flashsale:end', refreshForFlash);
+    document.addEventListener('flashsale:change', refillFlashLabels);
+    if (window.BreezeFlashSale && window.BreezeFlashSale.ready) Promise.resolve(window.BreezeFlashSale.ready).then(refillFlashLabels);
 
     // Fetch sản phẩm chính.
     var id = getId();

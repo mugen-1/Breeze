@@ -4,7 +4,7 @@
 //                                    mode='set' (mặc định) => ghi đè qty; mode='add' => cộng dồn.
 //   DELETE /api/cart/:productId    — xoá 1 item khỏi giỏ.
 //
-// Giá hiển thị = sale_price nếu có, ngược lại price (giống products.js). Giá KHÔNG lưu ở
+// Giá hiển thị = giá flash khi đang có vòng Flash Sale, ngược lại sale_price nếu có, ngược lại price (giống products.js). Giá KHÔNG lưu ở
 // cart_items — luôn đọc mới từ products để đổi giá tức thời; snapshot giá chỉ xảy ra khi đặt đơn.
 const express = require('express');
 const router = express.Router();
@@ -12,8 +12,7 @@ const { getPool, sql } = require('../db');
 const { verifyFirebaseToken } = require('../middleware/auth');
 const { sellableVariant, SIZE_CONFIGURED_SQL, COLOR_CONFIGURED_SQL } = require('../lib/size-variants');
 
-const EFFECTIVE_PRICE =
-  '(CASE WHEN p.sale_price IS NOT NULL THEN p.sale_price ELSE p.price END)';
+const { EFFECTIVE_PRICE, flashApply } = require('../lib/pricing');
 
 // Trần số lượng một dòng giỏ. Không có trần thì quantity=2147483647 lọt vào DB:
 // line_total = giá × quantity thành con số vô nghĩa (giá từ ~4,2 triệu trở lên là vượt
@@ -50,9 +49,11 @@ async function readCart(pool, userId) {
              ${SIZE_CONFIGURED_SQL} AS size_configured,
              ${COLOR_CONFIGURED_SQL} AS color_configured,
              p.price, p.sale_price,
-             ${EFFECTIVE_PRICE} AS unit_price
+             ${EFFECTIVE_PRICE} AS unit_price,
+             fl.flash_sale_id, fl.flash_price, fl.flash_ends_at
       FROM dbo.cart_items ci
       JOIN dbo.products p ON p.id = ci.product_id
+      ${flashApply()}
       JOIN dbo.product_variants v ON v.id = ci.variant_id AND v.product_id = ci.product_id
       LEFT JOIN dbo.product_colors pc ON pc.product_id=v.product_id AND pc.color_key=v.color
       WHERE ci.user_id = @uid
@@ -71,6 +72,8 @@ async function readCart(pool, userId) {
     price: r.price,
     sale_price: r.sale_price,
     unit_price: r.unit_price,
+    flash: r.flash_sale_id === null || r.flash_sale_id === undefined ? null
+      : { sale_id: r.flash_sale_id, flash_price: r.flash_price, ends_at: new Date(r.flash_ends_at).toISOString() },
     stock: r.stock,
     quantity: r.quantity,
     line_total: r.unit_price * r.quantity,

@@ -61,9 +61,13 @@
                 byKey[key].lineTotal = byKey[key].price * byKey[key].quantity;
                 return;
             }
+            var listPrice = Number(it.list_price);
             var norm = {
                 key: key,
                 id: (it.id != null ? it.id : null),
+                variantId: (it.variant_id != null ? it.variant_id : null),
+                listPrice: isFinite(listPrice) && it.list_price != null ? listPrice : null,
+                flash: null,
                 name: (it.name != null ? String(it.name) : ''),
                 size: (it.size != null ? String(it.size) : ''),
                 color: (it.color != null ? String(it.color) : ''),
@@ -76,6 +80,106 @@
             out.push(norm);
         });
         return out;
+    }
+
+    var VN_OFFSET_MS = 7 * 3600000;
+    var priceHold = null, holdSeq = 0, holdRequestedFor = null, holdStarted = false, shownSubtotal = null;
+
+    function pad2(n) { return (n < 10 ? '0' : '') + n; }
+    function vnClock(iso) {
+        var ms = new Date(iso).getTime();
+        if (isNaN(ms)) return '';
+        var v = new Date(ms + VN_OFFSET_MS);
+        return pad2(v.getUTCHours()) + ':' + pad2(v.getUTCMinutes());
+    }
+    function flashLabel(saleId) {
+        var api = window.BreezeFlashSale;
+        var st = api && typeof api.get === 'function' ? api.get() : null;
+        var round = st && st.round;
+        if (round && round.kind === 'program' && String(round.flash_sale_id) === String(saleId) &&
+            round.title != null && String(round.title) !== '') return String(round.title);
+        return 'Flash Sale';
+    }
+    function unitHTML(it) {
+        if (!it.flash) return money(it.price);
+        return (it.listPrice != null && it.listPrice > it.price ? '<span class="price-default">' + money(it.listPrice) + '</span> ' : '') +
+            '<span class="price-sale">' + money(it.price) + '</span> ' +
+            '<span class="price-flash-label" data-sale-id="' + esc(it.flash.sale_id) + '"></span>';
+    }
+    function lineKey(productId, variantId) { return String(productId) + ':' + (variantId == null ? '' : String(variantId)); }
+    function cartSignature(items) {
+        return items.map(function (it) { return lineKey(it.id, it.variantId) + 'x' + it.quantity; }).sort().join('|');
+    }
+    function holdSignature(lines) {
+        return lines.map(function (l) { return lineKey(l.product_id, l.variant_id) + 'x' + l.quantity; }).sort().join('|');
+    }
+    function validPrices(body) {
+        return !!body && Array.isArray(body.items) && Number.isSafeInteger(body.subtotal) && body.items.every(function (l) {
+            return l && l.product_id != null && Number.isInteger(l.quantity) && isFinite(Number(l.unit_price)) && isFinite(Number(l.line_total));
+        });
+    }
+    function applyHeld(items) {
+        if (!priceHold || holdSignature(priceHold.items) !== cartSignature(items)) return null;
+        var byKey = {};
+        priceHold.items.forEach(function (l) { byKey[lineKey(l.product_id, l.variant_id)] = l; });
+        items.forEach(function (it) {
+            var l = byKey[lineKey(it.id, it.variantId)];
+            it.price = Number(l.unit_price);
+            it.lineTotal = Number(l.line_total);
+            it.flash = l.flash || null;
+        });
+        return priceHold;
+    }
+    function heldSaleId() {
+        var l = priceHold && priceHold.items.find(function (x) { return x.flash && x.flash.sale_id != null; });
+        return l ? l.flash.sale_id : null;
+    }
+    function drawFlashText(held) {
+        var listEl = $('co-oi-list');
+        if (listEl && listEl.querySelectorAll) {
+            Array.prototype.forEach.call(listEl.querySelectorAll('.price-flash-label'), function (el) {
+                el.textContent = flashLabel(el.getAttribute('data-sale-id'));
+            });
+        }
+        var holdEl = $('co-price-hold');
+        if (!holdEl) return;
+        var saleId = held && held.token && held.holdUntil ? heldSaleId() : null;
+        var time = saleId != null ? vnClock(held.holdUntil) : '';
+        if (!time) {
+            holdEl.textContent = '';
+            holdEl.hidden = true;
+            return;
+        }
+        holdEl.textContent = t('co.priceHeld', { name: flashLabel(saleId), time: time });
+        holdEl.hidden = false;
+    }
+    function revalidateVoucher() {
+        if (window.BreezeVoucher && typeof window.BreezeVoucher.revalidate === 'function') window.BreezeVoucher.revalidate();
+    }
+    function loadPriceHold() {
+        if (createdOrder || !(window.AuthHelper && typeof window.AuthHelper.apiFetch === 'function')) return Promise.resolve(false);
+        var seq = ++holdSeq;
+        holdRequestedFor = cartSignature(normalizeItems(getCartSafe()));
+        return Promise.resolve().then(function () {
+            return window.AuthHelper.apiFetch('/api/checkout/price-hold', { method: 'POST' });
+        }).then(function (r) {
+            if (!r || !r.ok) throw new Error('price-hold');
+            return r.json();
+        }).then(function (body) {
+            if (seq !== holdSeq) return false;
+            if (!validPrices(body)) throw new Error('price-hold');
+            var token = typeof body.token === 'string' && body.token ? body.token : null;
+            priceHold = { token: token, holdUntil: body.hold_until, items: body.items, subtotal: body.subtotal };
+            renderSummary();
+            return true;
+        }).catch(function () { return false; });
+    }
+    function startPriceHold(user) {
+        if (holdStarted || !user) return;
+        holdStarted = true;
+        Promise.resolve().then(function () {
+            return typeof window.whenCartReady === 'function' ? window.whenCartReady(user.uid) : null;
+        }).catch(function () {}).then(loadPriceHold);
     }
 
     // ---------- PHASE 4: render 1 hàng sản phẩm (layout Adidas) ----------
@@ -92,7 +196,7 @@
                     '<p class="co-oi-meta">' + meta.join(' · ') + '</p>' +
                 '</div>' +
                 '<div class="co-oi-prices">' +
-                    '<p class="co-oi-unit">' + money(it.price) + '</p>' +
+                    '<p class="co-oi-unit' + (it.flash ? ' is-flash' : '') + '">' + unitHTML(it) + '</p>' +
                     '<p class="co-oi-linetotal">' + money(it.lineTotal) + '</p>' +
                 '</div>' +
             '</div>';
@@ -126,7 +230,9 @@
     }
     function renderSummary() {
         var items = normalizeItems(getCartSafe());
-        var subtotal = items.reduce(function (s, it) { return s + it.lineTotal; }, 0);
+        var held = applyHeld(items);
+        var subtotal = held ? held.subtotal : items.reduce(function (s, it) { return s + it.lineTotal; }, 0);
+        shownSubtotal = subtotal;
         var count = items.reduce(function (s, it) { return s + it.quantity; }, 0);
         var ship = selectedShipping ? selectedShipping.fee : 0;
         var total = subtotal + ship;
@@ -137,6 +243,10 @@
             listEl.innerHTML = items.length
                 ? items.map(itemRowHTML).join('')
                 : '<p class="co-oi-empty">' + t('co.emptyItems') + '</p>';
+        }
+        drawFlashText(held);
+        if (priceHold && !held && items.length && !createdOrder && cartSignature(items) !== holdRequestedFor) {
+            loadPriceHold();
         }
 
         // Khối tổng kết
@@ -419,6 +529,9 @@
             var _vCode = (window.BreezeVoucher && window.BreezeVoucher.getAppliedCode)
                 ? window.BreezeVoucher.getAppliedCode() : null;
             if (_vCode) payload.voucherCode = _vCode;
+            var sentToken = priceHold && priceHold.token ? priceHold.token : null;
+            if (sentToken) payload.priceHoldToken = sentToken;
+            if (Number.isSafeInteger(shownSubtotal)) payload.expectedSubtotal = shownSubtotal;
 
             if (!(window.AuthHelper && typeof window.AuthHelper.apiFetch === 'function')) {
                 showFormMsg(t('co.msgSessionExpired'), 'err');
@@ -482,6 +595,19 @@
                     return;
                 }
 
+                if (r.status === 409 && data.error === 'PRICE_CHANGED') {
+                    showFormMsg(t('co.priceChanged'), 'err');
+                    loadPriceHold().then(function (ok) {
+                        if (!ok && validPrices(data)) {
+                            priceHold = { token: sentToken, holdUntil: null, items: data.items, subtotal: data.subtotal };
+                            renderSummary();
+                        }
+                        revalidateVoucher();
+                        enableBtn();
+                    });
+                    return;
+                }
+
                 if (r.status === 409) {
                     var lines = (data.error === 'PRODUCT_UNAVAILABLE' ? [] : (data.items || [])).map(function (it) {
                         return t('co.msgStockLine', { name: it.name, stock: it.stock, want: it.requested });
@@ -514,6 +640,10 @@
         });
     }
 
+    window.BreezeCheckout = {
+        priceHoldToken: function () { return priceHold && priceHold.token ? priceHold.token : null; }
+    };
+
     // ---------- init ----------
     document.addEventListener('DOMContentLoaded', function () {
         initForm();
@@ -523,6 +653,13 @@
         document.addEventListener('cartchange', function () {
             renderSummary();
             scheduleEmptyCheck(400);
+        });
+
+        document.addEventListener('flashsale:start', function () {
+            loadPriceHold().then(function (ok) { if (ok) revalidateVoucher(); });
+        });
+        document.addEventListener('flashsale:change', function () {
+            drawFlashText(priceHold && holdSignature(priceHold.items) === cartSignature(normalizeItems(getCartSafe())) ? priceHold : null);
         });
 
         // Translate dynamic content while retaining the entered address and method.
@@ -544,6 +681,7 @@
                 loadShippingMethods();
                 renderUser(user);
                 renderSummary();
+                startPriceHold(user);
                 scheduleEmptyCheck(user ? 1200 : 300); // logged-in: chờ giỏ server
                 guardAdmin(user); // admin gõ thẳng URL vẫn bị chặn
             });

@@ -66,6 +66,9 @@ const DROP_DEPENDENTS_SQL = [
   "IF OBJECT_ID('dbo.purchase_receipts','U') IS NOT NULL DROP TABLE dbo.purchase_receipts;",
   "IF OBJECT_ID('dbo.suppliers','U') IS NOT NULL DROP TABLE dbo.suppliers;",
   "IF OBJECT_ID('dbo.order_items','U') IS NOT NULL DROP TABLE dbo.order_items;",
+  "IF OBJECT_ID('dbo.flash_sale_items','U') IS NOT NULL DROP TABLE dbo.flash_sale_items;",
+  "IF OBJECT_ID('dbo.flash_sale_versions','U') IS NOT NULL DROP TABLE dbo.flash_sale_versions;",
+  "IF OBJECT_ID('dbo.flash_sales','U') IS NOT NULL DROP TABLE dbo.flash_sales;",
   "IF OBJECT_ID('dbo.product_variants','U') IS NOT NULL DROP TABLE dbo.product_variants;",
   "IF OBJECT_ID('dbo.product_color_images','U') IS NOT NULL DROP TABLE dbo.product_color_images;",
   "IF OBJECT_ID('dbo.product_colors','U') IS NOT NULL DROP TABLE dbo.product_colors;",
@@ -166,6 +169,8 @@ const STEPS = [
     desc: 'Bảng thống kê tính sẵn theo ngày (stats_snapshots, stats_snapshot_products) + chỉ mục orders/order_items; không seed' },
   { type: 'sql', file: 'db/migrations/029_suppliers_purchase_receipts.sql',
     desc: 'Nhà cung cấp + phiếu nhập kho (suppliers, purchase_receipts, purchase_receipt_items) + loại PURCHASE_RECEIPT; không seed' },
+  { type: 'sql', file: 'db/migrations/030_flash_sales.sql',
+    desc: 'Flash Sale vòng lặp (flash_sales, flash_sale_versions, flash_sale_items) + order_items.flash_sale_id; không seed' },
 ];
 
 if (FRESH) {
@@ -187,7 +192,7 @@ let done = 0, skipped = 0;
 
 for (let idx = 0; idx < STEPS.length; idx++) {
   const step = STEPS[idx];
-  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-8])_/.test(step.file)) {
+  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030)_/.test(step.file)) {
     skipped++;
     continue;
   }

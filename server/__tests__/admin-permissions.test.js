@@ -60,6 +60,7 @@ const SUB_ROUTERS = new Map([
   [require('../routes/admin-audit-logs'), '/audit-logs'],
   [require('../routes/admin-suppliers'), '/suppliers'],
   [require('../routes/admin-receipts'), '/receipts'],
+  [require('../routes/admin-flash-sales'), '/flash-sales'],
 ]);
 
 const app = express();
@@ -184,6 +185,12 @@ const EXPECTED = {
   'POST /receipts/:id/reject': 'receipt:approve',
   'POST /receipts/:id/cancel': 'receipt:create',   // huỷ phiếu approved: handler kiểm thêm receipt:approve
   'POST /receipts/:id/receive': 'receipt:receive',
+  'GET /flash-sales/': 'flash:read',
+  'GET /flash-sales/eligible-products': 'flash:write',
+  'GET /flash-sales/:id': 'flash:read',
+  'POST /flash-sales/': 'flash:manage',
+  'PUT /flash-sales/:id': 'flash:write',
+  'POST /flash-sales/:id/stop': 'flash:manage',
 };
 
 test('cổng chung của router admin: verifyFirebaseToken rồi requireBackOffice, trước mọi route', () => {
@@ -355,7 +362,7 @@ test('GET /api/me trả permissions theo role (đúng thứ tự khai báo)', as
   const expected = {
     admin: [...PERMISSIONS],
     staff: PERMISSIONS.filter(p => !['product:delete', 'order:delete', 'user:view_admin_detail',
-      'user:blacklist_release', 'user:manage_role', 'audit:read_admin', 'supplier:write', 'receipt:approve'].includes(p)),
+      'user:blacklist_release', 'user:manage_role', 'audit:read_admin', 'supplier:write', 'receipt:approve', 'flash:manage'].includes(p)),
     customer: [],
   };
   for (const [role, perms] of Object.entries(expected)) {
@@ -379,6 +386,17 @@ test('GET /api/me: quyền nhà cung cấp / phiếu nhập — admin 6, staff �
     const r = await call('GET', '/api/me');
     assert.equal(r.status, 200, role);
     assert.deepEqual(r.body.permissions.filter(supply), perms, role);
+  }
+});
+
+test('GET /api/me: quyền Flash Sale — admin 3, staff read + write (không flash:manage), customer 0', async () => {
+  const flash = p => p.startsWith('flash:');
+  const expected = { admin: ['flash:read', 'flash:write', 'flash:manage'], staff: ['flash:read', 'flash:write'], customer: [] };
+  for (const [role, perms] of Object.entries(expected)) {
+    state.role = role;
+    const r = await call('GET', '/api/me');
+    assert.equal(r.status, 200, role);
+    assert.deepEqual(r.body.permissions.filter(flash), perms, role);
   }
 });
 

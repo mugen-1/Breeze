@@ -81,6 +81,8 @@ function _mapServerItem(it) {
         name_en: it.name_en,
         name: name,
         price: it.unit_price,
+        list_price: it.price,
+        flash: it.flash || null,
         img: it.image || 'img/breeze.png',
         qty: it.quantity,
         stock: it.stock,
@@ -477,6 +479,55 @@ document.addEventListener('click', function (e) {
         if (form) form.submit();
     }
 });
+
+var _flashPending = null;
+function _onFlashRound(e) {
+    var d = e && e.detail;
+    var round = d ? (e.type === 'flashsale:end' ? d.previous : d.round) : null;
+    var ids = round && Array.isArray(round.items) ? round.items.map(function (p) { return p && p.id; }) : [];
+    if (!_flashPending) {
+        _flashPending = { ids: [] };
+        Promise.resolve().then(_flushFlashRound);
+    }
+    _flashPending.ids = _flashPending.ids.concat(ids);
+}
+function _flushFlashRound() {
+    var ids = _flashPending ? _flashPending.ids : [];
+    _flashPending = null;
+    var routes = window.BreezeRoutes;
+    if (routes && typeof routes.currentPageKey === 'function' && routes.currentPageKey() === 'checkout') return;
+    if (_serverMode) {
+        Promise.resolve(_entering ? _cartSync : null).then(refreshCart);
+        return;
+    }
+    _refreshGuestPrices(ids);
+}
+function _refreshGuestPrices(ids) {
+    var wanted = {};
+    ids.forEach(function (id) { if (id != null) wanted[String(id)] = true; });
+    var targets = [];
+    _cart.forEach(function (it) {
+        var k = String(it.id);
+        if (wanted[k] && targets.indexOf(k) === -1) targets.push(k);
+    });
+    targets.forEach(function (k) {
+        fetch((window.API_BASE || '') + '/api/products/' + encodeURIComponent(k))
+            .then(function (r) { if (!r.ok) throw new Error('product ' + r.status); return r.json(); })
+            .then(function (p) {
+                if (_serverMode) return;
+                var price = Number(p.flash ? p.flash.flash_price : (p.sale_price != null ? p.sale_price : p.price));
+                if (!Number.isFinite(price) || price < 0) return;
+                var changed = false;
+                _cart.forEach(function (it) {
+                    if (String(it.id) === k && it.price !== price) { it.price = price; changed = true; }
+                });
+                if (changed) saveCart(_cart);
+            })
+            .catch(function (err) { console.warn('[cart] không làm mới được giá:', err && err.message); });
+    });
+}
+document.addEventListener('flashsale:start', _onFlashRound);
+document.addEventListener('flashsale:end', _onFlashRound);
 
 // Đổi ngôn ngữ: cập nhật tên hiển thị các item server (guest item giữ nguyên tên đã lưu).
 document.addEventListener('langchange', function () {

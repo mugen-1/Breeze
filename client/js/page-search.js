@@ -31,6 +31,19 @@
     function productName(p) {
         return lang() === 'en' ? (p.name_en || p.name_vi) : (p.name_vi || p.name_en);
     }
+    function flashLabel(saleId) {
+        var api = window.BreezeFlashSale;
+        var st = api && typeof api.get === 'function' ? api.get() : null;
+        var round = st && st.round;
+        if (round && round.kind === 'program' && String(round.flash_sale_id) === String(saleId) &&
+            round.title != null && String(round.title) !== '') return String(round.title);
+        return 'Flash Sale';
+    }
+    function fillFlashLabels() {
+        resultsEl.querySelectorAll('.price-flash-label').forEach(function (el) {
+            el.textContent = flashLabel(el.getAttribute('data-sale-id'));
+        });
+    }
 
     // Bỏ dấu để gõ không dấu vẫn ra: "quan nam" -> khớp "Quần Nam".
     // Lưu ý: đ/Đ KHÔNG tách được bằng NFD nên phải thay tay sau khi bỏ dấu thanh.
@@ -52,7 +65,13 @@
         var imgHover = imgs[1] || imgs[0];
         var nameEsc = esc(productName(p));
 
-        var priceHTML = (p.sale_price != null)
+        var priceHTML = p.flash
+            ? '<div class="product-price is-flash">' +
+                  '<span class="price-default">' + money(p.price) + '</span> ' +
+                  '<span class="price-sale">' + money(p.flash.flash_price) + '</span> ' +
+                  '<span class="price-flash-label" data-sale-id="' + esc(p.flash.sale_id) + '"></span>' +
+              '</div>'
+            : (p.sale_price != null)
             ? '<div class="product-price">' +
                   '<span class="price-default">' + money(p.price) + '</span> ' +
                   '<span class="price-sale">' + money(p.sale_price) + '</span>' +
@@ -90,36 +109,61 @@
 
     titleEl.textContent = t('sr.searching');
 
-    fetch(API_BASE + '/api/products')
-        .then(function (r) {
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.json();
-        })
-        .then(function (list) {
-            // Khớp TẤT CẢ từ trong ô tìm kiếm (không cần đúng thứ tự):
-            // "quan nam suong" vẫn ra "QUẦN NAM ỐNG SUÔNG".
-            var tokens = norm(keyword).split(' ').filter(Boolean);
-            matched = (list || []).filter(function (p) {
-                var hay = norm((p.name_vi || '') + ' ' + (p.name_en || ''));
-                return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
+    function search(refresh) {
+        return fetch(API_BASE + '/api/products')
+            .then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
+            .then(function (list) {
+                // Khớp TẤT CẢ từ trong ô tìm kiếm (không cần đúng thứ tự):
+                // "quan nam suong" vẫn ra "QUẦN NAM ỐNG SUÔNG".
+                var tokens = norm(keyword).split(' ').filter(Boolean);
+                matched = (list || []).filter(function (p) {
+                    var hay = norm((p.name_vi || '') + ' ' + (p.name_en || ''));
+                    return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
+                });
+
+                titleEl.innerHTML = t('sr.resultLine', { q: esc(keyword), n: matched.length });
+
+                if (!matched.length) {
+                    if (refresh) resultsEl.innerHTML = '';
+                    noResultEl.style.display = 'block';
+                    return;
+                }
+                if (refresh && noResultEl.style.display === 'block') noResultEl.style.display = 'none';
+                resultsEl.innerHTML = matched.map(cardHTML).join('');
+                fillFlashLabels();
+                // Cards dựng sau DOMContentLoaded -> tự gọi để có nút "Thêm vào giỏ".
+                if (typeof window._injectAddToCartButtons === 'function') {
+                    window._injectAddToCartButtons();
+                }
+            })
+            .catch(function (err) {
+                if (refresh) {
+                    console.warn('[search] không làm mới được giá:', err && err.message);
+                    return;
+                }
+                console.error('[search] không tải được sản phẩm:', err);
+                titleEl.textContent = t('sr.loadErr', { msg: err.message });
             });
+    }
 
-            titleEl.innerHTML = t('sr.resultLine', { q: esc(keyword), n: matched.length });
+    search(false);
 
-            if (!matched.length) {
-                noResultEl.style.display = 'block';
-                return;
-            }
-            resultsEl.innerHTML = matched.map(cardHTML).join('');
-            // Cards dựng sau DOMContentLoaded -> tự gọi để có nút "Thêm vào giỏ".
-            if (typeof window._injectAddToCartButtons === 'function') {
-                window._injectAddToCartButtons();
-            }
-        })
-        .catch(function (err) {
-            console.error('[search] không tải được sản phẩm:', err);
-            titleEl.textContent = t('sr.loadErr', { msg: err.message });
+    var flashPending = false;
+    function refreshForFlash() {
+        if (flashPending) return;
+        flashPending = true;
+        Promise.resolve().then(function () {
+            flashPending = false;
+            search(true);
         });
+    }
+    document.addEventListener('flashsale:start', refreshForFlash);
+    document.addEventListener('flashsale:end', refreshForFlash);
+    document.addEventListener('flashsale:change', fillFlashLabels);
+    if (window.BreezeFlashSale && window.BreezeFlashSale.ready) Promise.resolve(window.BreezeFlashSale.ready).then(fillFlashLabels);
 
     // Đổi VI/EN: chỉ đổi chữ, không dựng lại card (giữ trạng thái nút thêm giỏ).
     document.addEventListener('langchange', function () {

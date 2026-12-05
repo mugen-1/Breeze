@@ -12,8 +12,9 @@
         'ORDER_PLACE', 'ORDER_CANCEL_BY_CUSTOMER', 'REVIEW_CREATE', 'REVIEW_UPDATE', 'REVIEW_DELETE',
         'SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_STATUS',
         'RECEIPT_CREATE', 'RECEIPT_UPDATE', 'RECEIPT_SUBMIT', 'RECEIPT_APPROVE', 'RECEIPT_REJECT', 'RECEIPT_CANCEL',
-        'RECEIPT_RECEIVE'];
-    var ENTITY_TYPES = ['order', 'product', 'user', 'review', 'supplier', 'receipt'];
+        'RECEIPT_RECEIVE',
+        'FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP'];
+    var ENTITY_TYPES = ['order', 'product', 'user', 'review', 'supplier', 'receipt', 'flash_sale'];
     var ROLES = ['admin', 'staff', 'customer', 'cli'];
     var DASH = '—';
 

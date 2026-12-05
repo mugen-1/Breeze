@@ -13,6 +13,8 @@
   var category = '';
   var onsaleMode = false; // trang Khuyến Mãi: gom hàng đang giảm từ mọi danh mục
   var currentProducts = [];
+  var active = false;
+  var flashPending = false;
 
   // ---- helpers ----
   function currentLang() {
@@ -23,6 +25,22 @@
   function productName(p) {
     if (currentLang() === 'en') return p.name_en || p.name_vi;
     return p.name_vi || p.name_en;
+  }
+
+  function flashLabel(saleId) {
+    var api = window.BreezeFlashSale;
+    var st = api && typeof api.get === 'function' ? api.get() : null;
+    var round = st && st.round;
+    if (round && round.kind === 'program' && String(round.flash_sale_id) === String(saleId) &&
+        round.title != null && String(round.title) !== '') return String(round.title);
+    return 'Flash Sale';
+  }
+
+  function fillFlashLabels() {
+    if (!listEl) return;
+    listEl.querySelectorAll('.price-flash-label').forEach(function (el) {
+      el.textContent = flashLabel(el.getAttribute('data-sale-id'));
+    });
   }
 
 
@@ -36,7 +54,14 @@
     var nameEsc = esc(name);
 
     var priceHTML;
-    if (p.sale_price != null) {
+    if (p.flash) {
+      priceHTML =
+        '<div class="product-price is-flash">' +
+          '<span class="price-default">' + money(p.price) + '</span> ' +
+          '<span class="price-sale">' + money(p.flash.flash_price) + '</span> ' +
+          '<span class="price-flash-label" data-sale-id="' + esc(p.flash.sale_id) + '"></span>' +
+        '</div>';
+    } else if (p.sale_price != null) {
       priceHTML =
         '<div class="product-price">' +
           '<span class="price-default">' + money(p.price) + '</span> ' +
@@ -110,6 +135,7 @@
     }
     showEmpty(false);
     listEl.innerHTML = currentProducts.map(cardHTML).join('');
+    fillFlashLabels();
 
     // cart.js chèn nút "Thêm vào giỏ" vào .product-info (hàm global, chống chèn trùng)
     if (typeof window._injectAddToCartButtons === 'function') {
@@ -160,12 +186,16 @@
   }
 
   // ---- fetch + render ----
-  function load() {
-    fetch(API_BASE + '/api/products' + buildQuery())
+  function fetchList() {
+    return fetch(API_BASE + '/api/products' + buildQuery())
       .then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
-      })
+      });
+  }
+
+  function load() {
+    fetchList()
       .then(render)
       .catch(function (err) {
         console.error('[products-render] fetch lỗi:', err);
@@ -194,10 +224,27 @@
     category = (document.body.getAttribute('data-category') || '').trim();
     onsaleMode = document.body.getAttribute('data-onsale') === '1';
     if (!listEl || (!category && !onsaleMode)) return;
+    active = true;
     wireControls();
     load();
+    var api = window.BreezeFlashSale;
+    if (api && api.ready) Promise.resolve(api.ready).then(fillFlashLabels);
   });
+
+  function refreshForFlash() {
+    if (!active || flashPending) return;
+    flashPending = true;
+    Promise.resolve().then(function () {
+      flashPending = false;
+      return fetchList().then(render);
+    }).catch(function (err) {
+      console.warn('[products-render] không làm mới được giá:', err && err.message);
+    });
+  }
 
   // i18n phát 'langchange' khi đổi VI/EN
   document.addEventListener('langchange', updateNames);
+  document.addEventListener('flashsale:start', refreshForFlash);
+  document.addEventListener('flashsale:end', refreshForFlash);
+  document.addEventListener('flashsale:change', fillFlashLabels);
 })();

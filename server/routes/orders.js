@@ -29,8 +29,9 @@ const {
   getVoucher, calcDiscount, isFirstTimeCustomer, needsCustomerHistory, checkEligibility,
 } = require('../config/vouchers');
 
-const EFFECTIVE_PRICE =
-  '(CASE WHEN p.sale_price IS NOT NULL THEN p.sale_price ELSE p.price END)';
+const { PRICE_COLS, PRICE_FROM, priceLines, resolveHold } = require('../lib/cart-pricing');
+const { sqlNow } = require('../lib/flash-sale-db');
+const { peekVersionId } = require('../lib/price-hold');
 
 // Hình thức thanh toán hợp lệ — KHÔNG xử lý thanh toán thật, chỉ lưu lựa chọn của
 // khách để tham khảo/thống kê. Whitelist bắt buộc: input người dùng, sai phải báo
@@ -80,6 +81,12 @@ router.post('/', async (req, res) => {
       message: 'paymentMethod không hợp lệ. Chọn 1 trong: ' + PAYMENT_METHODS.join(', '),
     });
   }
+  const expectedSubtotal = req.body && req.body.expectedSubtotal;
+  if (expectedSubtotal !== undefined && expectedSubtotal !== null
+      && !(Number.isSafeInteger(expectedSubtotal) && expectedSubtotal >= 0)) {
+    return res.status(400).json({ status: 'error', message: 'expectedSubtotal phải là số nguyên không âm' });
+  }
+  const priceHoldToken = req.body ? req.body.priceHoldToken : undefined;
 
   let pool;
   try {
@@ -109,6 +116,7 @@ router.post('/', async (req, res) => {
   const tx = new sql.Transaction(pool);
   try {
     await tx.begin();
+    const now = await sqlNow(tx);
 
     // 1) Khoá các dòng/range giỏ của user tới COMMIT. Hai lần checkout cùng
     // user không thể cùng dùng một giỏ; sửa/ thêm giỏ cũng phải đợi.
@@ -138,13 +146,16 @@ router.post('/', async (req, res) => {
     for (const item of cartRes.recordset.sort((a, b) => a.product_id - b.product_id || a.variant_id - b.variant_id)) {
       const productRes = await new sql.Request(tx)
         .input('pid', sql.Int, item.product_id)
+        .input('now', sql.DateTime2(3), now)
+        .input('holdVid', sql.Int, peekVersionId(priceHoldToken))
         .query(`
           SELECT p.name_vi, p.is_active, p.slug,
                  (SELECT slug FROM dbo.categories WHERE id = p.category_id) AS category_slug,
                  ${SIZE_CONFIGURED_SQL} AS size_configured,
                  ${COLOR_CONFIGURED_SQL} AS color_configured,
-                 ${EFFECTIVE_PRICE} AS unit_price
+                 ${PRICE_COLS}
           FROM dbo.products p WITH (UPDLOCK, HOLDLOCK)
+          ${PRICE_FROM}
           WHERE p.id = @pid;`);
       const product = productRes.recordset[0];
       const variantRes = product && await new sql.Request(tx)
@@ -187,7 +198,18 @@ router.post('/', async (req, res) => {
     }
 
     // 4) Tổng tiền hàng (subtotal) tính ở server — totalAmount = subtotal.
-    const totalAmount = rows.reduce((s, r) => s + r.unit_price * r.quantity, 0);
+    const hold = await resolveHold(tx, { token: priceHoldToken, uid: req.user.id, now, cartLines: cartRes.recordset });
+    const priced = priceLines(rows, hold);
+    rows.forEach((r, i) => {
+      r.unit_price = priced.lines[i].unit_price;
+      r.flash_sale_id = priced.lines[i].flash ? priced.lines[i].flash.sale_id : null;
+    });
+    const totalAmount = priced.subtotal;
+    if (expectedSubtotal !== undefined && expectedSubtotal !== null && expectedSubtotal !== totalAmount) {
+      await tx.rollback();
+      return res.status(409).json({ status: 'error', error: 'PRICE_CHANGED',
+        message: 'Giá sản phẩm đã thay đổi, vui lòng kiểm tra lại đơn hàng', subtotal: totalAmount, items: priced.lines });
+    }
 
     // Voucher (tuỳ chọn). BẢO MẬT: server TỰ tính lại discount từ subtotal ở trên
     //     (giá DB), BỎ QUA hoàn toàn discountAmount/total client gửi. Mã không hợp lệ tại
@@ -292,9 +314,10 @@ router.post('/', async (req, res) => {
         .input('uprice', sql.Decimal(12, 2), r.unit_price)
         .input('qty', sql.Int, r.quantity)
         .input('ltotal', sql.Decimal(12, 2), r.unit_price * r.quantity)
+        .input('fsid', sql.Int, r.flash_sale_id)
         .query(`
-          INSERT INTO dbo.order_items (order_id, product_id, variant_id, product_name, size_snapshot, color_snapshot, unit_price, quantity, line_total)
-          VALUES (@oid, @pid, @vid, @pname, @size, @color, @uprice, @qty, @ltotal);`);
+          INSERT INTO dbo.order_items (order_id, product_id, variant_id, product_name, size_snapshot, color_snapshot, unit_price, quantity, line_total, flash_sale_id)
+          VALUES (@oid, @pid, @vid, @pname, @size, @color, @uprice, @qty, @ltotal, @fsid);`);
     }
 
     // Order ID now exists; ledger rows share this transaction with stock and items.
@@ -317,7 +340,8 @@ router.post('/', async (req, res) => {
     // Lỗi -> rollback cả đơn, kho, thanh toán và mã đơn (bộ đếm cấp trong cùng tx), trả 500 như cũ.
     await audit(tx, req, { action: 'ORDER_PLACE', entityType: 'order', entityId: order.id,
       ...placeOrder({ orderCode, totalAmount: order.total_amount, paymentMethod: order.PaymentMethod,
-        itemsCount: rows.length, voucherCode: order.VoucherCode, discountAmount: order.DiscountAmount }) });
+        itemsCount: rows.length, voucherCode: order.VoucherCode, discountAmount: order.DiscountAmount,
+        flashLines: rows.filter(r => r.flash_sale_id !== null).map(r => r.flash_sale_id) }) });
 
     await tx.commit();
 

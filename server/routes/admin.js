@@ -28,6 +28,7 @@ const statsSnapshot = require('../lib/stats-snapshot');
 const { jobsMode } = require('../lib/jobs/mode');
 const { fetchPayments, completeCodPayment } = require('../lib/order-payment');
 const { recordInventoryMovement } = require('../lib/inventory-movement');
+const { lockSchedule, sqlNow, flashPriceConflict } = require('../lib/flash-sale-db');
 const { readSizes, changeSizes, SizeError, SIZE_CONFIGURED_SQL, COLOR_CONFIGURED_SQL, sizeProfile } = require('../lib/size-variants');
 const { readColors, changeColors, ColorError } = require('../lib/color-variants');
 
@@ -39,6 +40,7 @@ router.use('/support', require('./admin-support'));
 router.use('/audit-logs', require('./admin-audit-logs'));
 router.use('/suppliers', require('./admin-suppliers'));
 router.use('/receipts', require('./admin-receipts'));
+router.use('/flash-sales', require('./admin-flash-sales'));
 
 // Bộ lọc gồm cả trạng thái legacy; mục tiêu chuyển trạng thái do order-state.js quản lý.
 const ORDER_STATUSES = ALL_STATUSES;
@@ -452,6 +454,11 @@ router.put('/products/:id', requirePermission('product:write'), async (req, res)
 
     tx = new sql.Transaction(pool);
     await tx.begin();
+    if (updates.price !== undefined && !(await lockSchedule(tx))) {
+      await tx.rollback();
+      return res.status(503).json({ status: 'error', error: 'FLASH_SALE_BUSY',
+        message: 'Hệ thống đang xử lý lịch Flash Sale. Vui lòng thử lại' });
+    }
     const locked = await new sql.Request(tx).input('id', sql.Int, idc.value)
       .query(`SELECT slug, name_vi, name_en, description_vi, description_en, price, sale_price, currency, images,
         category_id, stock, is_active, ${SIZE_CONFIGURED_SQL} AS size_configured,
@@ -487,6 +494,13 @@ router.put('/products/:id', requirePermission('product:write'), async (req, res)
     if (finalSale !== null && finalSale > finalPrice) {
       await tx.rollback();
       return res.status(400).json({ status: 'error', message: 'sale_price không được lớn hơn price' });
+    }
+    const flashConflict = updates.price !== undefined ? await flashPriceConflict(tx, idc.value, updates.price, await sqlNow(tx)) : null;
+    if (flashConflict) {
+      await tx.rollback();
+      return res.status(409).json({ status: 'error', error: 'FLASH_PRICE_CONFLICT',
+        message: 'Giá mới phải cao hơn giá Flash Sale của sản phẩm trong đợt chưa kết thúc',
+        conflict: { flash_sale_id: flashConflict.flash_sale_id, name: flashConflict.name, flash_price: flashConflict.flash_price } });
     }
 
     // Dựng câu UPDATE động: mỗi cột 1 param có kiểu đúng.

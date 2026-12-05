@@ -10,6 +10,30 @@ function _cp() {
     return (window.__i18n && window.__i18n.T[lang] && window.__i18n.T[lang].cartPage) || {};
 }
 
+function _cartFlashLabel(saleId) {
+    var api = window.BreezeFlashSale;
+    var st = api && typeof api.get === 'function' ? api.get() : null;
+    var round = st && st.round;
+    if (round && round.kind === 'program' && String(round.flash_sale_id) === String(saleId) &&
+        round.title != null && String(round.title) !== '') return String(round.title);
+    return 'Flash Sale';
+}
+function _cartFillFlashLabels() {
+    var bodyEl = document.getElementById('cart-body');
+    if (!bodyEl) return;
+    bodyEl.querySelectorAll('.price-flash-label').forEach(function (el) {
+        el.textContent = _cartFlashLabel(el.getAttribute('data-sale-id'));
+    });
+}
+function _cartPriceCell(item) {
+    if (!item.flash) return '<td>' + money(item.price) + '</td>';
+    return '<td class="is-flash">' +
+        '<span class="price-default">' + money(item.list_price) + '</span> ' +
+        '<span class="price-sale">' + money(item.price) + '</span> ' +
+        '<span class="price-flash-label" data-sale-id="' + esc(item.flash.sale_id) + '"></span>' +
+    '</td>';
+}
+
 function renderCart() {
     var cp = _cp();
     var cart = getCart();
@@ -48,7 +72,7 @@ function renderCart() {
             '<td><div class="cart-item-name">' + esc(item.name) + tag + '</div>' +
                 (item.size ? '<small>' + esc(window.__i18n.t('pd.thSize')) + ': ' + esc(item.size) + '</small>' : '') +
                 (item.color ? '<small>' + esc(window.__i18n.t('co.metaColor')) + ': ' + esc(item.color) + '</small>' : '') + '</td>' +
-            '<td>' + money(item.price) + '</td>' +
+            _cartPriceCell(item) +
             '<td>' +
                 '<div class="qty-control">' +
                     '<button class="qty-btn" data-action="cart-qty" data-id="' + id + '" data-delta="-1">−</button>' +
@@ -63,6 +87,7 @@ function renderCart() {
     });
 
     totalEl.textContent = money(total);
+    _cartFillFlashLabels();
 
     // Chặn thanh toán nếu có sản phẩm hết hàng trong giỏ (đánh dấu, để khách tự bỏ).
     var coBtn = document.querySelector('.btn-checkout');
@@ -130,3 +155,5 @@ document.addEventListener('error', function (e) {
 document.addEventListener('DOMContentLoaded', renderCart);
 document.addEventListener('langchange', renderCart);
 document.addEventListener('cartchange', renderCart); // đồng bộ server / merge khi đăng nhập
+document.addEventListener('flashsale:change', _cartFillFlashLabels);
+if (window.BreezeFlashSale && window.BreezeFlashSale.ready) Promise.resolve(window.BreezeFlashSale.ready).then(_cartFillFlashLabels);

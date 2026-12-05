@@ -121,5 +121,5 @@ eq('anh khac (khong phai anh gio) -> khong dung vao', other.src, 'x.png');
   eq('van global: ' + k, typeof r.sandbox[k], 'function');
 });
 eq('window.renderCart van duoc gan', typeof r.win.renderCart, 'function');
-eq('dang ky du 5 su kien', Object.keys(r.doc._l).sort(),
-   ['DOMContentLoaded', 'cartchange', 'click', 'error', 'langchange']);
+eq('dang ky du 6 su kien', Object.keys(r.doc._l).sort(),
+   ['DOMContentLoaded', 'cartchange', 'click', 'error', 'flashsale:change', 'langchange']);

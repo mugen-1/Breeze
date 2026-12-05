@@ -9,6 +9,7 @@ const express = require('express');
 const realSql = require('mssql');
 
 const XSS = '<img src=x onerror=alert(1)>';
+const SQL_NOW = new Date('2026-12-10T00:00:00.000Z');
 let db, actor, events, failAudit, onLoad;
 const clone = x => structuredClone(x);
 const rs = (recordset = [], affected = recordset.length) => ({ recordset, recordsets: [recordset], rowsAffected: [affected] });
@@ -29,7 +30,9 @@ const prod = (d, id) => d.products.find(x => x.id === id);
 const configured = (d, p) => ({ size_configured: d.variants.some(v => v.product_id === p.id && !v.is_base && v.size != null) ? 1 : 0,
   color_configured: d.colors.some(c => c.product_id === p.id) ? 1 : 0 });
 const catSlug = (d, p) => d.categories.find(c => c.id === p.category_id).slug;
+const sqlSeen = [];
 function handle(q, p, d, inTx) {
+  sqlSeen.push(q);
   if (!d) throw new Error('SQL sau rollback');
   if (q.startsWith('INSERT INTO dbo.audit_logs')) {
     assert.ok(inTx, 'audit phải chạy trong transaction');
@@ -58,6 +61,27 @@ function handle(q, p, d, inTx) {
     d.variants.push(v); return rs([{ id: v.id }]);
   }
   if (q.startsWith('INSERT INTO dbo.inventory_movements')) { d.movements.push({ type: p.type, delta: p.delta }); return rs([], 1); }
+  if (q === 'SELECT SYSUTCDATETIME() AS now;') { assert.ok(inTx && events.includes('applock'), 'giờ SQL sau applock'); return rs([{ now: SQL_NOW }]); }
+  if (q.startsWith('DECLARE @result INT; EXEC @result = sp_getapplock')) {
+    assert.ok(inTx, 'applock phải trong transaction');
+    events.push('applock');
+    return rs([{ result: d.applockResult === undefined ? 0 : d.applockResult }]);
+  }
+  if (q.startsWith('SELECT TOP (1) v.flash_sale_id, v.name, fi.flash_price')) {
+    assert.ok(inTx && events.includes('applock'), 'kiểm xung đột giá phải sau applock, trong transaction');
+    assert.ok(q.endsWith('WHERE fi.product_id = @pid AND fi.flash_price >= @price AND (v.valid_until IS NULL OR v.valid_until > @now) '
+      + 'AND (v.valid_until IS NULL OR v.valid_until > v.valid_from) '
+      + 'AND (fs.stopped_at IS NULL OR fs.stopped_at > @now) ORDER BY v.valid_from, v.id;'), 'điều kiện phiên bản / chương trình chưa ngưng xong');
+    assert.ok(p.now instanceof Date && p.now.getTime() === SQL_NOW.getTime(), '@now lấy từ giờ SQL');
+    events.push('flash-conflict');
+    const nowMs = p.now.getTime(), ms = x => (x === undefined || x === null ? null : x.getTime());
+    return rs((d.flashItems || []).filter(f => {
+      const from = ms(f.valid_from) ?? 0, until = ms(f.valid_until), stopped = ms(f.stopped_at);
+      return f.product_id === p.pid && f.flash_price >= p.price && (until === null || (until > nowMs && until > from))
+        && (stopped === null || stopped > nowMs);
+    }).sort((a, b) => (ms(a.valid_from) ?? 0) - (ms(b.valid_from) ?? 0)).slice(0, 1)
+      .map(f => ({ flash_sale_id: f.flash_sale_id, name: f.name, flash_price: f.flash_price })));
+  }
   if (q.startsWith('SELECT slug, name_vi, name_en')) { // PUT: dòng khoá UPDLOCK
     assert.match(q, /WITH \(UPDLOCK, HOLDLOCK\)/);
     const x = prod(d, p.id); return rs(x ? [{ ...pickCols(x), ...configured(d, x) }] : []);
@@ -231,6 +255,52 @@ test('PRODUCT_UPDATE: 404 / 400 (sale > giá, rollback) / 400 không trường h
   assert.equal(events.at(-1), 'rollback');
   assert.equal((await call('PUT', '/products/5', { hack: 1 })).status, 400);
   assert.equal(db.audit.length, 0);
+});
+test('PRODUCT_UPDATE đổi price: applock TRƯỚC khi khoá dòng sản phẩm; price <= flash_price đợt chưa kết thúc -> 409, rollback, 0 dòng', async () => {
+  db.flashItems = [{ product_id: 5, flash_sale_id: 3, name: 'Sale 12.12', flash_price: 90000 }];
+  sqlSeen.length = 0;
+  const r = await call('PUT', '/products/5', { price: 90000 });
+  const applockAt = sqlSeen.findIndex(q => q.includes('sp_getapplock'));
+  const rowLockAt = sqlSeen.findIndex(q => q.startsWith('SELECT slug, name_vi') && q.includes('WITH (UPDLOCK, HOLDLOCK)'));
+  assert.ok(applockAt >= 0 && rowLockAt > applockAt, 'applock phải chạy trước SELECT … UPDLOCK của sản phẩm');
+  assert.deepEqual(r, { status: 409, body: { status: 'error', error: 'FLASH_PRICE_CONFLICT',
+    message: 'Giá mới phải cao hơn giá Flash Sale của sản phẩm trong đợt chưa kết thúc',
+    conflict: { flash_sale_id: 3, name: 'Sale 12.12', flash_price: 90000 } } });
+  assert.deepEqual(events, ['begin', 'applock', 'flash-conflict', 'rollback']);
+  assert.equal(prod(db, 5).price, 100000);
+  assert.equal(db.audit.length, 0);
+  const ok = await call('PUT', '/products/5', { price: 90001 });
+  assert.equal(ok.status, 200);
+  assert.equal(prod(db, 5).price, 90001);
+  assert.equal(oneRow('PRODUCT_UPDATE').after.price, 90001);
+});
+test('PRODUCT_UPDATE đổi price khi chương trình đang stopping: sản phẩm CHỈ có ở bản chờ đã rỗng -> 200; có ở vòng đang chạy -> 409', async () => {
+  const at = min => new Date(SQL_NOW.getTime() + min * 60000);
+  const stopping = { flash_sale_id: 3, stopped_at: at(10) };
+  db.flashItems = [
+    { ...stopping, product_id: 5, name: 'Đang chạy', flash_price: 90000, valid_from: at(-20), valid_until: at(10) },
+    { ...stopping, product_id: 7, name: 'Bản chờ đã rỗng', flash_price: 95000, valid_from: at(70), valid_until: at(70) }];
+  const ok = await call('PUT', '/products/7', { price: 95000 });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(prod(db, 7).price, 95000);
+  assert.deepEqual(events, ['begin', 'applock', 'flash-conflict', 'commit']);
+  const r = await call('PUT', '/products/5', { price: 90000 });
+  assert.deepEqual([r.status, r.body.error, r.body.conflict], [409, 'FLASH_PRICE_CONFLICT',
+    { flash_sale_id: 3, name: 'Đang chạy', flash_price: 90000 }]);
+  assert.equal(prod(db, 5).price, 100000);
+});
+test('PRODUCT_UPDATE không đổi price (kể cả gỡ sale_price): không lấy applock, không kiểm Flash Sale', async () => {
+  db.flashItems = [{ product_id: 5, flash_sale_id: 3, name: 'Sale 12.12', flash_price: 999999 }];
+  assert.equal((await call('PUT', '/products/5', { name_vi: 'Túi mới', sale_price: null })).status, 200);
+  assert.deepEqual(events, ['begin', 'commit']);
+  assert.equal(prod(db, 5).sale_price, null);
+});
+test('PRODUCT_UPDATE đổi price: applock quá hạn -> 503 FLASH_SALE_BUSY, rollback, không đọc sản phẩm', async () => {
+  db.applockResult = -1;
+  assert.deepEqual(await call('PUT', '/products/5', { price: 120000 }), { status: 503, body: { status: 'error',
+    error: 'FLASH_SALE_BUSY', message: 'Hệ thống đang xử lý lịch Flash Sale. Vui lòng thử lại' } });
+  assert.deepEqual(events, ['begin', 'applock', 'rollback']);
+  assert.equal(prod(db, 5).price, 100000);
 });
 test('PRODUCT_UPDATE: audit() lỗi -> rollback, sản phẩm không đổi, 500 như cũ', async (t) => {
   quiet(t); failAudit = true; const original = clone(prod(db, 5));

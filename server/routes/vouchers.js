@@ -7,15 +7,15 @@
 // Message tiếng Việt, KHÔNG tiết lộ mã nào tồn tại.
 const express = require('express');
 const router = express.Router();
-const { getPool, sql } = require('../db');
+const { getPool } = require('../db');
 const { verifyFirebaseToken } = require('../middleware/auth');
 const { buildUserActionLimiter } = require('../middleware/security');
 const {
   getVoucher, calcDiscount, isFirstTimeCustomer, needsCustomerHistory, checkEligibility,
 } = require('../config/vouchers');
 
-const EFFECTIVE_PRICE =
-  '(CASE WHEN p.sale_price IS NOT NULL THEN p.sale_price ELSE p.price END)';
+const { priceCart } = require('../lib/cart-pricing');
+const { sqlNow } = require('../lib/flash-sale-db');
 
 // Message tiếng Việt tương ứng từng lý do thất bại. Giá trị có thể là hàm (nhận ngưỡng
 // bị vi phạm) để ghép số vào câu — vd "chỉ áp dụng cho đơn tối đa 5 sản phẩm".
@@ -37,21 +37,10 @@ function fail(reason, limit) {
 
 // Tổng tiền hàng (số nguyên đồng) + TỔNG số lượng sản phẩm trong giỏ của user.
 // GIÁ VÀ SỐ LƯỢNG LẤY TỪ DB, không tin client.
-async function cartTotals(pool, userId) {
-  const r = await pool
-    .request()
-    .input('uid', sql.Int, userId)
-    .query(`
-      SELECT SUM(${EFFECTIVE_PRICE} * ci.quantity) AS subtotal,
-             SUM(ci.quantity) AS item_count
-      FROM dbo.cart_items ci
-      JOIN dbo.products p ON p.id = ci.product_id
-      WHERE ci.user_id = @uid;`);
-  const row = r.recordset[0] || {};
-  return {
-    subtotal: row.subtotal == null ? 0 : Math.round(Number(row.subtotal)),
-    itemCount: row.item_count == null ? 0 : Math.round(Number(row.item_count)),
-  };
+async function cartTotals(pool, userId, token) {
+  const now = await sqlNow(pool);
+  const cart = await priceCart(pool, { uid: userId, now, token });
+  return { subtotal: Math.round(Number(cart.subtotal)), itemCount: cart.itemCount };
 }
 
 // Chống brute-force dò mã: tối đa 20 request / phút, key theo user (fallback IP).
@@ -87,7 +76,7 @@ router.post('/validate', validateLimiter, async (req, res) => {
     }
 
     // Subtotal + số lượng luôn tính từ DB (dùng cho cả nhánh success lẫn các điều kiện).
-    const { subtotal, itemCount } = await cartTotals(pool, req.user.id);
+    const { subtotal, itemCount } = await cartTotals(pool, req.user.id, req.body ? req.body.priceHoldToken : undefined);
 
     // Chỉ query lịch sử mua khi mã thật sự ràng buộc theo nó.
     const isFirstTime = needsCustomerHistory(voucher)

@@ -23,6 +23,9 @@ const PERMISSIONS = Object.freeze([
   'receipt:create',           // lập, sửa, gửi duyệt, huỷ phiếu nhập
   'receipt:approve',          // duyệt / từ chối phiếu nhập — chỉ admin
   'receipt:receive',          // nhận hàng theo phiếu đã duyệt (cộng tồn kho)
+  'flash:read',
+  'flash:write',
+  'flash:manage',
 ]);
 
 const MATRIX = Object.freeze({
@@ -40,6 +43,7 @@ const MATRIX = Object.freeze({
     'audit:read_customer',
     'supplier:read',
     'receipt:read', 'receipt:create', 'receipt:receive',
+    'flash:read', 'flash:write',
   ]),
   customer: [],
 });

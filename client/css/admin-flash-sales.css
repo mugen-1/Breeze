@@ -1,0 +1,62 @@
+#view-flashsales [hidden], #fls-modal [hidden], #fls-editor [hidden], #fls-confirm [hidden] { display:none !important; }
+#fls-search-btn, #fls-add { height:34px; padding:0 18px; }
+
+#view-flashsales .adm-table-wrap { border:none; }
+#view-flashsales table.adm-table { font-size:14.5px; }
+#view-flashsales table.adm-table td { padding-top:16px; padding-bottom:16px; border-bottom:none; }
+#view-flashsales td.fls-name { font-weight:600; overflow-wrap:anywhere; }
+#view-flashsales td.fls-time { white-space:nowrap; }
+#view-flashsales td.fls-deleted, #fls-view .fls-deleted { color:var(--c-muted); font-style:italic; }
+#view-flashsales td.adm-empty, #view-flashsales td.adm-loading { padding:36px 0; font-size:14.5px; }
+#view-flashsales .fls-retry { margin-left:10px; }
+#view-flashsales .adm-btn.fls-danger { color:var(--c-danger-text); border-color:var(--c-danger-text); }
+.fls-confirm-note { color:var(--c-muted); font-size:13.5px; }
+
+.pill.fls-st-scheduled { background:var(--c-warning-bg); color:var(--c-warning-text); }
+.pill.fls-st-active { background:var(--c-success-bg); color:var(--c-success-text); }
+.pill.fls-st-stopping { background:var(--c-danger-bg); color:var(--c-danger-text); }
+.pill.fls-st-stopped { background:var(--c-surface); color:var(--c-muted); }
+.pill.fls-voided { background:var(--c-surface); color:var(--c-muted); margin-left:8px; text-transform:none; letter-spacing:0; }
+.pill.fls-inactive { background:var(--c-danger-bg); color:var(--c-danger-text); margin-left:8px; text-transform:none; letter-spacing:0; }
+
+#fls-modal .fls-card, #fls-editor .fls-card { max-width:880px; width:calc(100% - 32px); }
+#fls-editor .fls-card { max-height:calc(100vh - 48px); overflow:auto; }
+.fls-preview { margin:-4px 0 12px; color:var(--c-ink); font-weight:600; overflow-wrap:anywhere; }
+.fls-effective { margin:-4px 0 8px; color:var(--c-warning-text); }
+.fls-lines-wrap { border:none; margin-top:4px; }
+.fls-price-input { box-sizing:border-box; width:130px; height:34px; font-family:inherit; font-size:14px; padding:6px 8px;
+    border:1px solid var(--c-line); background:var(--c-bg); color:var(--c-ink); }
+.fls-price-input[aria-invalid="true"] { border-color:var(--c-danger); }
+#fls-form .fld input[aria-invalid="true"] { border-color:var(--c-danger); }
+#fls-form .fld input:disabled { background:var(--c-surface); color:var(--c-muted); }
+.fls-modal-loading { margin:8px 0 12px; }
+.fls-items-wrap { margin-top:12px; border:none; max-height:50vh; overflow:auto; }
+.fls-items-title { font-size:12px; letter-spacing:.5px; text-transform:uppercase; color:var(--c-muted); margin:6px 0 8px; font-weight:600; }
+table.fls-items { font-size:14px; }
+table.fls-items td { vertical-align:middle; }
+table.fls-items td.fls-img { width:56px; }
+table.fls-items td.fls-img img { width:44px; height:44px; object-fit:cover; display:block; background:var(--c-surface); }
+table.fls-items td.fls-product { overflow-wrap:anywhere; }
+table.fls-items td.fls-flash-price { font-weight:700; }
+.fls-pending { margin-top:12px; padding:10px 14px; background:var(--c-warning-bg); color:var(--c-warning-text); }
+.fls-pending .fls-items-title { color:inherit; }
+.fls-diff, .fls-warnings, .fls-history { margin:0; padding-left:20px; font-size:14px; }
+.fls-diff li, .fls-warnings li { margin:2px 0; overflow-wrap:anywhere; }
+.fls-warnings { margin-top:12px; padding:10px 14px 10px 32px; background:var(--c-danger-bg); color:var(--c-danger-text); }
+.fls-history-wrap { margin-top:12px; }
+.fls-history li { margin:6px 0; }
+.fls-history li > span { margin-left:8px; }
+.fls-history .fls-version-by { color:var(--c-muted); }
+.fls-history li.fls-voided-row .fls-version-range { text-decoration:line-through; color:var(--c-muted); }
+
+#view-flashsales button:focus-visible, #view-flashsales select:focus-visible, #view-flashsales input:focus-visible,
+#view-flashsales .adm-table-wrap:focus-visible, #fls-modal button:focus-visible, #fls-modal .adm-table-wrap:focus-visible,
+#fls-editor button:focus-visible, #fls-editor input:focus-visible, #fls-confirm button:focus-visible {
+    outline:2px solid var(--c-ink); outline-offset:2px;
+}
+
+@media (max-width:640px) {
+    table.fls-items td.fls-img { width:44px; }
+    table.fls-items td.fls-img img { width:36px; height:36px; }
+    .fls-price-input { width:100px; }
+}

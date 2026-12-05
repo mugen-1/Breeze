@@ -30,6 +30,7 @@ class Request {
 }
 function handle(q, p, d, inTx) {
   if (!d) throw new Error('SQL sau rollback');
+  if (q === 'SELECT SYSUTCDATETIME() AS now;') return rs([{ now: new Date() }]);
   if (q.startsWith('INSERT INTO dbo.audit_logs')) {
     assert.ok(inTx, 'audit phải chạy trong transaction');
     if (failAudit) throw new Error('audit giả lỗi');

@@ -20,8 +20,9 @@ const ACTIONS = Object.freeze([
   'SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_STATUS',
   'RECEIPT_CREATE', 'RECEIPT_UPDATE', 'RECEIPT_SUBMIT', 'RECEIPT_APPROVE', 'RECEIPT_REJECT', 'RECEIPT_CANCEL',
   'RECEIPT_RECEIVE',
+  'FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP',
 ]);
-const ENTITY_TYPES = Object.freeze(['order', 'product', 'user', 'review', 'supplier', 'receipt']);
+const ENTITY_TYPES = Object.freeze(['order', 'product', 'user', 'review', 'supplier', 'receipt', 'flash_sale']);
 const REQ_ROLES = Object.freeze(['admin', 'staff', 'customer']); // khớp CK_audit_logs_actor_role (+ 'cli')
 
 // Khóa chứa các chuỗi này (không phân biệt hoa/thường) bị XOÁ HẲN, đệ quy qua object/mảng.

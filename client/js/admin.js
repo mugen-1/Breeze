@@ -75,6 +75,7 @@
             if (which !== 'panel' && window.BreezeAdminAudit) window.BreezeAdminAudit.reset();
             if (which !== 'panel' && window.BreezeAdminSuppliers) window.BreezeAdminSuppliers.reset();
             if (which !== 'panel' && window.BreezeAdminReceipts) window.BreezeAdminReceipts.reset();
+            if (which !== 'panel' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.reset();
             if (which === 'panel') {
                 $('panel').style.display = 'block';
                 $('bar-right').style.visibility = 'visible';
@@ -180,6 +181,7 @@
                 case 'auditlog': break; // admin-audit.js tự vẽ lại từ dữ liệu đã tải khi langchange.
                 case 'suppliers': break; // admin-suppliers.js tự vẽ lại từ dữ liệu đã tải khi langchange.
                 case 'receipts': break; // admin-receipts.js tự vẽ lại từ dữ liệu đã tải khi langchange.
+                case 'flashsales': break;
                 default: loadDashboard();
             }
             if ($('inventory-modal').classList.contains('open') && _inventoryData) renderInventory(_inventoryData);
@@ -197,6 +199,7 @@
             products: 'tab-products',
             suppliers: 'view-suppliers', // Nhà cung cấp (admin-suppliers.js)
             receipts: 'view-receipts',   // Nhập kho (admin-receipts.js)
+            flashsales: 'view-flashsales',
             orders: 'tab-orders',
             statistics: 'view-statistics',
             users: 'view-users',
@@ -235,6 +238,7 @@
             if (t === 'suppliers' && window.BreezeAdminSuppliers) window.BreezeAdminSuppliers.load(1, _perms.slice());
             // Nhập kho: nút theo quyền receipt:create / approve / receive (server kiểm lại).
             if (t === 'receipts' && window.BreezeAdminReceipts) window.BreezeAdminReceipts.load(1, _perms.slice());
+            if (t === 'flashsales' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.load(1, _perms.slice());
             if (t === 'feedback' && window.BreezeAdminSupport) window.BreezeAdminSupport.load(1);
             else if (window.BreezeAdminSupport) window.BreezeAdminSupport.hide();
         }

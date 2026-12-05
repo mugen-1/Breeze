@@ -36,10 +36,11 @@ function deleteSnapshot({ order, items, payments, restored }) {
 // ORDER_PLACE (khách đặt đơn): before = null; after CHỈ gồm các trường trong danh sách cho phép, dựng từ
 // giá trị rời (không chép object đơn) -> không bao giờ có địa chỉ / sđt / tên người nhận / ghi chú / thẻ / số ví.
 // items_count = số DÒNG item (khớp item_count trong JSON route). voucher_code / discount_amount chỉ khi có voucher.
-function placeOrder({ orderCode, totalAmount, paymentMethod, itemsCount, voucherCode, discountAmount }) {
+function placeOrder({ orderCode, totalAmount, paymentMethod, itemsCount, voucherCode, discountAmount, flashLines }) {
   const order = { order_code: orderCode == null ? null : orderCode, total_amount: totalAmount,
     payment_method: paymentMethod, items_count: itemsCount };
   if (voucherCode) { order.voucher_code = voucherCode; order.discount_amount = discountAmount; }
+  if (flashLines && flashLines.length) { order.flash_sale_id = flashLines[0]; order.flash_items = flashLines.length; }
   return { before: null, after: { order } };
 }
 // ORDER_CANCEL_BY_CUSTOMER dùng lại statusChange: { order: { order_code, status } } -> { order: { order_code,

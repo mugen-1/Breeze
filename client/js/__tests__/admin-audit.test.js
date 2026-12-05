@@ -284,9 +284,9 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
     if (!m) throw new Error('KHÔNG cắt được ' + name + ' từ server/lib/audit.js — test phải FAIL');
     return [...m[1].matchAll(/'([A-Za-z_]+)'/g)].map(x => x[1]);
   };
-  eq('26 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [26, block('ACTIONS')]);
+  eq('29 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [29, block('ACTIONS')]);
   eq('ENTITY_TYPES khớp server', r.util.ENTITY_TYPES, block('ENTITY_TYPES'));
-  eq('ô chọn hành động: Tất cả + 26 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
+  eq('ô chọn hành động: Tất cả + 29 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
   const UI = r.i18n.UI;
   const used = new Set([...auditJs.matchAll(/'(admAudit\.[A-Za-z]+)'/g)].map(m => m[1])
     .concat([...html.matchAll(/data-i18n(?:-[a-z]+)?="(admAudit\.[A-Za-z.]+)"/g)].map(m => m[1]))
@@ -298,6 +298,37 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
   eq('placeholder {type} {id} {page} {pages} {total} giống nhau VI/EN', [...used].filter(k => ph(UI.vi[k]) !== ph(UI.en[k])), []);
   eq('placeholder đúng như mong đợi', [ph(UI.vi['admAudit.viewing']), ph(UI.vi['admAudit.pageInfo'])], ['id,type', 'page,pages,total']);
   note(used.size + ' khoá kiểm VI/EN');
+
+  const FLASH_ACTIONS = ['FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP'];
+  const FLASH_LOG = { id: '20', created_at: '2026-12-12T03:00:00.000Z', actor_role: 'admin', actor_user_id: 1,
+    actor_email: 'admin@example.test', actor_deleted: false, action: 'FLASH_SALE_STOP', entity_type: 'flash_sale', entity_id: '3',
+    before: { flash_sale: { status: 'active' } },
+    after: { flash_sale: { status: 'stopping', stopped_at: '2026-12-12T03:30:00.000Z' } }, ip: null, user_agent: null };
+  r = setupAudit({ responder: () => resp(200, page([FLASH_LOG])) });
+  eq('Flash Sale: nhãn VI 3 action + entity', FLASH_ACTIONS.map(a => r.util.labelOf('action', a)).concat(r.util.labelOf('entity', 'flash_sale')),
+    ['Tạo chương trình Flash Sale', 'Sửa chương trình Flash Sale', 'Ngưng chương trình Flash Sale', 'Chương trình Flash Sale']);
+  eq('Flash Sale: không còn action / khoá nhãn CANCEL, END; không còn chữ "Hủy đợt" / "Kết thúc sớm" trong nhãn audit',
+    [r.util.ACTIONS.filter(a => /^FLASH_SALE_(CANCEL|END)$/.test(a)),
+      ['vi', 'en'].flatMap(l => Object.keys(UI[l]).filter(k => /^admAudit\.action\.FLASH_SALE_(CANCEL|END)$/.test(k))),
+      ['vi', 'en'].flatMap(l => Object.keys(UI[l]).filter(k => k.startsWith('admAudit.') && /Hủy đợt|Kết thúc sớm|cancel flash|end flash/i.test(UI[l][k])))],
+    [[], [], []]);
+  const flashOpt = v => r.get('audit-action').children.find(o => o.value === v);
+  eq('Flash Sale: ô chọn hành động có 3 action ở cuối, nhãn VI', r.get('audit-action').children.slice(-3).map(o => [o.value, o.textContent]),
+    FLASH_ACTIONS.map(a => [a, r.util.labelOf('action', a)]));
+  eq('Flash Sale: ô chọn không còn FLASH_SALE_CANCEL / FLASH_SALE_END', [flashOpt('FLASH_SALE_CANCEL'), flashOpt('FLASH_SALE_END')],
+    [undefined, undefined]);
+  await r.api.load(1, ADMIN_PERMS); await wait();
+  r.get('audit-action').value = 'FLASH_SALE_STOP'; r.get('audit-filters').fire('submit'); await wait();
+  eq('Flash Sale: lọc theo FLASH_SALE_STOP gửi đúng tham số', r.calls.at(-1), '/api/admin/audit-logs?action=FLASH_SALE_STOP&page=1');
+  eq('Flash Sale: hàng hiện nhãn action + đối tượng VI', [dataRows(r)[0].children[2].textContent, allText(dataRows(r)[0].children[3])],
+    ['Ngưng chương trình Flash Sale', 'Chương trình Flash Sale #3']);
+  findAll(dataRows(r)[0].children[3], n => n.tagName === 'BUTTON')[0].click(); await wait();
+  eq('Flash Sale: click đối tượng -> lọc entity_type=flash_sale', r.calls.at(-1),
+    '/api/admin/audit-logs?action=FLASH_SALE_STOP&entity_type=flash_sale&entity_id=3&page=1');
+  r.i18n.current = 'en'; r.doc.fire('langchange'); await wait();
+  eq('Flash Sale: đổi EN -> nhãn hàng, đối tượng và ô chọn', [dataRows(r)[0].children[2].textContent, allText(dataRows(r)[0].children[3]),
+    flashOpt('FLASH_SALE_CREATE').textContent, flashOpt('FLASH_SALE_UPDATE').textContent, flashOpt('FLASH_SALE_STOP').textContent],
+    ['Stop Flash Sale program', 'Flash Sale program #3', 'Create Flash Sale program', 'Update Flash Sale program', 'Stop Flash Sale program']);
 
   // ---- 14. Gắn tab vào admin.js: danh sách tab, firstPermittedView, đóng mặc định ----
   const NAV = [...html.matchAll(/<button type="button" class="adm-nav-item[^"]*" data-nav="([a-z]+)"(?: data-perm="([a-z_:|]+)")?/g)].map(m => [m[1], m[2] || null]);
@@ -324,7 +355,7 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
       active: () => { const a = navs.find(n => n.classList.contains('active')); return g('view-profile').style.display === 'block' ? 'profile' : a && a.getAttribute('data-nav'); },
       login: async () => { auth({ uid: 'u1' }); await wait(50); } };
   }
-  const OLD_TABS = ['dashboard', 'products', 'suppliers', 'receipts', 'orders', 'statistics', 'users', 'reviews', 'blacklist', 'feedback'];
+  const OLD_TABS = ['dashboard', 'products', 'suppliers', 'receipts', 'flashsales', 'orders', 'statistics', 'users', 'reviews', 'blacklist', 'feedback'];
   for (const [who, me] of [['admin', adminMe()], ['staff', staffMe()]]) {
     const a = setupAdmin(me); await a.login();
     eq(who + ': tab như trước + auditlog', a.visible(), OLD_TABS.concat('auditlog'));

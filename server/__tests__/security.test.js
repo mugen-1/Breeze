@@ -25,6 +25,7 @@ class Request {
     const p = this.params;
     // Job thống kê theo ngày (lib/stats-snapshot.js enqueueStatsDay): ghi lại để test kiểm, trả id giả.
     if (q.includes('INSERT INTO dbo.jobs')) { statsJobs.push({ inTx: !!this.tx, type: p.type, payload: JSON.parse(p.payload), dedupe: p.dedupe }); return { recordset: [{ id: statsJobs.length }], recordsets: [[{ id: statsJobs.length }]], rowsAffected: [1] }; }
+    if (q === 'SELECT SYSUTCDATETIME() AS now;') return result([{ now: new Date() }]);
     state.queries.push({ q, p, tx: this.tx });
     if (q.startsWith('SELECT id FROM dbo.users WITH')) {
       assert.ok(this.tx.active);
@@ -406,10 +407,12 @@ test('order prices, discount, stock, owner and status come from server data', as
 });
 test('voucher validation ignores browser supplied subtotal and discount', async () => {
   state.routeQuery = (q, p) => {
+    if (q === 'SELECT SYSUTCDATETIME() AS now;') return result([{ now: new Date() }]);
     assert.equal(p.uid, 1);
     if (q.includes('FROM dbo.cart_items')) {
       assert.match(q, /WHERE ci.user_id = @uid/);
-      return result([{ subtotal: 200000, item_count: 2 }]);
+      return result([{ product_id: 5, variant_id: 50, quantity: 1, unit_price: 100000, flash_sale_id: null },
+        { product_id: 6, variant_id: 60, quantity: 1, unit_price: 100000, flash_sale_id: null }]);
     }
     assert.match(q, /FROM dbo.orders WHERE user_id = @uid/);
     return result([{ c: 0 }]);

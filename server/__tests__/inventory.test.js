@@ -33,6 +33,7 @@ class Request {
     const p = this.params;
     // Job thống kê theo ngày (lib/stats-snapshot.js enqueueStatsDay): ghi lại để test kiểm, trả id giả.
     if (q.includes('INSERT INTO dbo.jobs')) { statsJobs.push({ inTx: !!this.tx, type: p.type, payload: JSON.parse(p.payload), dedupe: p.dedupe }); return { recordset: [{ id: statsJobs.length }], recordsets: [[{ id: statsJobs.length }]], rowsAffected: [1] }; }
+    if (q === 'SELECT SYSUTCDATETIME() AS now;') return result([{ now: new Date() }]);
     queries.push({ q, p, tx: this.tx });
     // Guard thông tin thanh toán (lib/payment-readiness.js): chạy TRƯỚC transaction, chỉ đọc.
     if (q.includes('FROM dbo.payment_methods')) {

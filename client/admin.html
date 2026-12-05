@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="css/admin-audit.css">
     <link rel="stylesheet" href="css/admin-suppliers.css">
     <link rel="stylesheet" href="css/admin-receipts.css">
+    <link rel="stylesheet" href="css/admin-flash-sales.css">
     <link rel="stylesheet" href="css/order-payment.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,6 +67,9 @@
             </button>
             <button type="button" class="adm-nav-item" data-nav="receipts" data-perm="receipt:read" aria-controls="view-receipts">
                 <i class="fa fa-archive" aria-hidden="true"></i> <span data-i18n="admRcp.title">Nhập kho</span>
+            </button>
+            <button type="button" class="adm-nav-item" data-nav="flashsales" data-perm="flash:read" aria-controls="view-flashsales">
+                <i class="fa fa-bolt" aria-hidden="true"></i> <span data-i18n="admFlash.title">Flash Sale</span>
             </button>
             <button type="button" class="adm-nav-item" data-nav="orders" data-perm="order:read">
                 <i class="fa fa-file-text-o" aria-hidden="true"></i> <span data-i18n="adm.orders">Hoá đơn</span>
@@ -379,6 +383,48 @@
                 <button type="button" id="rcp-prev" data-i18n="adm.pgPrev">Trước</button>
                 <span id="rcp-page" aria-live="polite"></span>
                 <button type="button" id="rcp-next" data-i18n="adm.pgNext">Sau</button>
+            </div>
+        </section>
+
+        <section id="view-flashsales" style="display:none;" aria-labelledby="fls-title">
+            <h1 class="adm-page-title" tabindex="-1" id="fls-title" data-i18n="admFlash.title">Flash Sale</h1>
+            <div class="sup-head">
+                <form class="adm-toolbar sup-filters" id="fls-search-form" role="search" novalidate>
+                    <div class="sup-filter">
+                        <label for="fls-q" data-i18n="admFlash.searchLabel">Tìm kiếm</label>
+                        <input type="text" id="fls-q" maxlength="120" autocomplete="off" placeholder="Tên chương trình" data-i18n-ph="admFlash.search">
+                    </div>
+                    <div class="sup-filter">
+                        <label for="fls-status" data-i18n="admFlash.status">Trạng thái</label>
+                        <select id="fls-status">
+                            <option value="all" data-i18n="admFlash.statusAll">Tất cả</option>
+                            <option value="scheduled" data-i18n="admFlash.st.scheduled">Chờ bắt đầu</option>
+                            <option value="active" data-i18n="admFlash.st.active">Đang chạy</option>
+                            <option value="stopping" data-i18n="admFlash.st.stopping">Chờ ngưng</option>
+                            <option value="stopped" data-i18n="admFlash.st.stopped">Đã ngưng</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="adm-btn small" id="fls-search-btn" data-i18n="admFlash.searchBtn">Tìm</button>
+                </form>
+                <button type="button" class="adm-btn small" id="fls-add" data-perm="flash:manage" aria-haspopup="dialog" aria-controls="fls-editor"><i class="fa fa-plus" aria-hidden="true"></i> <span data-i18n="admFlash.add">Tạo chương trình</span></button>
+            </div>
+            <div class="adm-table-wrap" tabindex="0" role="region" aria-labelledby="fls-title">
+                <table class="adm-table">
+                    <thead><tr>
+                        <th scope="col" data-i18n="admFlash.thName">Tên chương trình</th><th scope="col" data-i18n="admFlash.thStart">Bắt đầu</th>
+                        <th scope="col" data-i18n="admFlash.thDuration">Thời lượng</th><th scope="col" class="num" data-i18n="admFlash.thItems">Số sản phẩm</th>
+                        <th scope="col" data-i18n="admFlash.thStatus">Trạng thái</th><th scope="col" data-i18n="admFlash.thCreatedBy">Người tạo</th>
+                        <th scope="col" data-i18n="admFlash.thActions">Thao tác</th>
+                    </tr></thead>
+                    <tbody id="fls-body">
+                        <tr><td colspan="7" class="adm-loading" data-i18n="com.loading">Đang tải…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="adm-pager" id="fls-pager" hidden>
+                <button type="button" id="fls-prev" data-i18n="adm.pgPrev">Trước</button>
+                <span id="fls-page" aria-live="polite"></span>
+                <button type="button" id="fls-next" data-i18n="adm.pgNext">Sau</button>
             </div>
         </section>
 
@@ -964,6 +1010,101 @@
             </div>
         </div>
     </div>
+    <div class="modal-backdrop" id="fls-modal" role="dialog" aria-modal="true" aria-labelledby="fls-modal-title">
+        <div class="modal-card fls-card">
+            <h3 id="fls-modal-title" data-i18n="admFlash.modalView">Chương trình Flash Sale</h3>
+            <div class="modal-err" id="fls-modal-err" role="alert"></div>
+            <p class="adm-loading fls-modal-loading" id="fls-modal-loading" data-i18n="com.loading" hidden>Đang tải…</p>
+            <dl class="sup-view" id="fls-view"></dl>
+            <div class="fls-pending" id="fls-pending" hidden>
+                <h4 class="fls-items-title" id="fls-pending-title"></h4>
+                <ul class="fls-diff" id="fls-pending-diff" aria-labelledby="fls-pending-title"></ul>
+            </div>
+            <ul class="fls-warnings" id="fls-warnings" hidden></ul>
+            <div class="adm-table-wrap fls-items-wrap" id="fls-items-wrap" tabindex="0" role="region" aria-labelledby="fls-items-title" hidden>
+                <h4 class="fls-items-title" id="fls-items-title" data-i18n="admFlash.itemsTitle">Sản phẩm trong chương trình</h4>
+                <table class="adm-table fls-items">
+                    <thead><tr>
+                        <th scope="col" data-i18n="admFlash.thImage">Ảnh</th><th scope="col" data-i18n="admFlash.thProduct">Sản phẩm</th>
+                        <th scope="col" class="num" data-i18n="admFlash.thPrice">Giá gốc</th><th scope="col" class="num" data-i18n="admFlash.thSalePrice">Giá Khuyến Mãi</th>
+                        <th scope="col" class="num" data-i18n="admFlash.thFlashPrice">Giá flash</th><th scope="col" class="num" data-i18n="admFlash.thPct">Giảm</th>
+                    </tr></thead>
+                    <tbody id="fls-items"></tbody>
+                </table>
+            </div>
+            <div class="fls-history-wrap" id="fls-history-wrap" hidden>
+                <h4 class="fls-items-title" id="fls-history-title" data-i18n="admFlash.historyTitle">Lịch sử phiên bản</h4>
+                <ol class="fls-history" id="fls-history" aria-labelledby="fls-history-title"></ol>
+            </div>
+            <div class="modal-foot">
+                <button type="button" class="adm-btn ghost small" id="fls-close" data-i18n="com.close">Đóng</button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop" id="fls-editor" role="dialog" aria-modal="true" aria-labelledby="fls-editor-title">
+        <div class="modal-card fls-card">
+            <h3 id="fls-editor-title" data-i18n="admFlash.editorAdd">Tạo chương trình Flash Sale</h3>
+            <div class="modal-err" id="fls-editor-err" role="alert" tabindex="-1"></div>
+            <p class="adm-loading fls-modal-loading" id="fls-editor-loading" data-i18n="com.loading" hidden>Đang tải…</p>
+            <form id="fls-form" autocomplete="off" novalidate>
+                <div class="fld">
+                    <label for="fls-f-name"><span data-i18n="admFlash.f.name">Tên chương trình</span> <span class="req" aria-hidden="true">*</span></label>
+                    <input type="text" id="fls-f-name" maxlength="120" required aria-required="true" aria-describedby="fls-e-name">
+                    <p class="sup-field-err" id="fls-e-name" hidden></p>
+                </div>
+                <div class="fld-row">
+                    <div class="fld">
+                        <label for="fls-f-start"><span data-i18n="admFlash.f.start">Giờ bắt đầu (giờ Việt Nam)</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="datetime-local" id="fls-f-start" step="60" required aria-required="true" aria-describedby="fls-h-start fls-e-starts_at">
+                        <p class="hint" id="fls-h-start"></p>
+                        <p class="sup-field-err" id="fls-e-starts_at" hidden></p>
+                    </div>
+                    <div class="fld">
+                        <label for="fls-f-duration"><span data-i18n="admFlash.f.durationMin">Thời lượng mỗi vòng (phút)</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="fls-f-duration" min="15" max="60" step="1" inputmode="numeric" required aria-required="true" aria-describedby="fls-h-duration fls-e-duration_min">
+                        <p class="hint" id="fls-h-duration" data-i18n="admFlash.durationHint">Từ 15 đến 60 phút</p>
+                        <p class="sup-field-err" id="fls-e-duration_min" hidden></p>
+                    </div>
+                </div>
+                <p class="hint fls-effective" id="fls-h-effective" hidden></p>
+                <p class="hint fls-preview" id="fls-h-preview" aria-live="polite" hidden></p>
+                <div class="fld">
+                    <label for="fls-product-q" data-i18n="admFlash.productSearch">Tìm sản phẩm Khuyến Mãi</label>
+                    <input type="text" id="fls-product-q" maxlength="100" placeholder="Tên hoặc mã sản phẩm" data-i18n-ph="admFlash.productSearchPh" aria-controls="fls-product-results" aria-describedby="fls-h-limit">
+                    <p class="hint" id="fls-h-limit" hidden></p>
+                </div>
+                <div class="rcp-product-results" id="fls-product-results" aria-live="polite"></div>
+                <p class="sup-field-err" id="fls-e-items" hidden></p>
+                <div class="adm-table-wrap fls-lines-wrap">
+                    <table class="adm-table fls-items">
+                        <thead><tr>
+                            <th scope="col" data-i18n="admFlash.thImage">Ảnh</th><th scope="col" data-i18n="admFlash.thProduct">Sản phẩm</th>
+                            <th scope="col" class="num" data-i18n="admFlash.thPrice">Giá gốc</th><th scope="col" class="num" data-i18n="admFlash.thSalePrice">Giá Khuyến Mãi</th>
+                            <th scope="col" data-i18n="admFlash.thFlashPrice">Giá flash</th><th scope="col" class="num" data-i18n="admFlash.thPct">Giảm</th>
+                            <th scope="col"><span class="rcp-sr-only" data-i18n="admFlash.thActions">Thao tác</span></th>
+                        </tr></thead>
+                        <tbody id="fls-lines"></tbody>
+                    </table>
+                </div>
+            </form>
+            <div class="modal-foot">
+                <button type="button" class="adm-btn ghost small" id="fls-editor-cancel" data-i18n="com.cancel">Hủy</button>
+                <button type="submit" form="fls-form" class="adm-btn small" id="fls-editor-save" data-i18n="admFlash.save">Lưu</button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop" id="fls-confirm" role="alertdialog" aria-modal="true" aria-labelledby="fls-confirm-title" aria-describedby="fls-confirm-msg fls-confirm-note" tabindex="-1">
+        <div class="modal-card">
+            <h3 id="fls-confirm-title" data-i18n="admFlash.stopTitle">Ngưng chương trình?</h3>
+            <p id="fls-confirm-msg"></p>
+            <p class="fls-confirm-note" id="fls-confirm-note"></p>
+            <p class="modal-err sup-confirm-err" id="fls-confirm-err" role="alert"></p>
+            <div class="modal-foot">
+                <button type="button" class="adm-btn ghost small" id="fls-confirm-back" data-i18n="admFlash.back">Quay lại</button>
+                <button type="button" class="adm-btn small danger" id="fls-confirm-ok" data-i18n="admFlash.stopBtn">Ngưng chương trình</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Nhập kho: lập / sửa phiếu nháp (admin-receipts.js). Biến thể lá lấy từ /receipts/receivable-variants. -->
     <div class="modal-backdrop" id="rcp-editor" role="dialog" aria-modal="true" aria-labelledby="rcp-editor-title">
@@ -1209,6 +1350,7 @@
     <script src="js/admin-audit.js"></script>
     <script src="js/admin-suppliers.js"></script>
     <script src="js/admin-receipts.js"></script>
+    <script src="js/admin-flash-sales.js"></script>
     <script src="js/account-details.js"></script>
     <script src="js/admin.js"></script>
     <script src="js/change-password.js"></script>

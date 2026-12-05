@@ -22,10 +22,12 @@ const { cspNonce, logCspMode, buildCors, buildHelmet, buildApiLimiter, allowedOr
 
 const categoriesRouter = require('./routes/categories');
 const productsRouter = require('./routes/products');
+const flashSalesRouter = require('./routes/flash-sales');
 const meRouter = require('./routes/me');
 const cartRouter = require('./routes/cart');
 const ordersRouter = require('./routes/orders');
 const vouchersRouter = require('./routes/vouchers');
+const checkoutRouter = require('./routes/checkout');
 const addressesRouter = require('./routes/addresses');
 const paymentsRouter = require('./routes/payments');
 const privacyRouter = require('./routes/privacy');
@@ -93,10 +95,12 @@ try {
 // --- API routes --------------------------------------------------------------
 app.use('/api/categories', categoriesRouter);
 app.use('/api/products', productsRouter);
+app.use('/api/flash-sales', flashSalesRouter);
 app.use('/api/me', meRouter);
 app.use('/api/cart', cartRouter);
 app.use('/api/orders', ordersRouter);
 app.use('/api/vouchers', vouchersRouter);
+app.use('/api/checkout', checkoutRouter);
 app.use('/api/account/addresses', addressesRouter);
 app.use('/api/account/payment-methods', paymentsRouter);
 app.use('/api/account/privacy-settings', privacyRouter);

@@ -57,9 +57,13 @@
         if (!(window.AuthHelper && typeof window.AuthHelper.apiFetch === 'function')) {
             return Promise.reject(new Error('NO_AUTH'));
         }
+        var body = { code: code };
+        var hold = window.BreezeCheckout && typeof window.BreezeCheckout.priceHoldToken === 'function'
+            ? window.BreezeCheckout.priceHoldToken() : null;
+        if (hold) body.priceHoldToken = hold;
         return window.AuthHelper.apiFetch('/api/vouchers/validate', {
             method: 'POST',
-            body: JSON.stringify({ code: code }),
+            body: JSON.stringify(body),
             signal: signal
         }).then(function (res) {
             if (res.status === 429) {
@@ -269,6 +273,7 @@
     // API cho checkout.js: gắn voucherCode khi submit + dọn khi đặt đơn xong.
     window.BreezeVoucher = {
         getAppliedCode: function () { return applied ? applied.code : null; },
-        clear: function () { removeVoucher(true); }
+        clear: function () { removeVoucher(true); },
+        revalidate: function () { scheduleRefresh(); }
     };
 })();

@@ -1399,8 +1399,8 @@ async function main() {
 
     const staffFull = async () => { // quyền staff vẫn đủ (mặc định) và staff vẫn gọi được API
       assert.deepEqual([...permsFor('staff')], STAFF_PERMS);
-      assert.ok(STAFF_PERMS.includes('audit:read_customer') && STAFF_PERMS.length === 14);
-      for (const p of ['supplier:read', 'receipt:read', 'receipt:create', 'receipt:receive']) assert.ok(STAFF_PERMS.includes(p), p);
+      assert.ok(STAFF_PERMS.includes('audit:read_customer') && STAFF_PERMS.length === 16);
+      for (const p of ['supplier:read', 'receipt:read', 'receipt:create', 'receipt:receive', 'flash:read', 'flash:write']) assert.ok(STAFF_PERMS.includes(p), p);
       assert.equal((await logsApi(staffId, '?page=1')).status, 200);
     };
     // Staff KHÔNG có cả 2 quyền audit -> 403 + PERMISSION_DENIED trong dbo.SecurityEvents. Tiến trình cha chạy NODE_ENV=production

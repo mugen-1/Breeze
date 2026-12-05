@@ -27,11 +27,12 @@ const SUPPLY_ACTIONS = ['SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_STATUS',
   'RECEIPT_SUBMIT', 'RECEIPT_APPROVE', 'RECEIPT_REJECT', 'RECEIPT_CANCEL', 'RECEIPT_RECEIVE'];
 
 test('ACTIONS / ENTITY_TYPES đúng danh sách, không sửa được', () => {
-  assert.equal(ACTIONS.length, 26);
+  assert.equal(ACTIONS.length, 29);
   assert.ok(ACTIONS.includes('ORDER_DELETE') && ACTIONS.includes('REVIEW_DELETE'));
-  assert.deepEqual(ACTIONS.slice(-10), SUPPLY_ACTIONS, '10 action nhà cung cấp / phiếu nhập ở cuối danh sách');
+  assert.deepEqual(ACTIONS.slice(-13, -3), SUPPLY_ACTIONS, '10 action nhà cung cấp / phiếu nhập ngay trước 3 action flash');
+  assert.deepEqual(ACTIONS.slice(-3), ['FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP'], '3 action flash ở cuối danh sách');
   assert.equal(new Set(ACTIONS).size, ACTIONS.length, 'không trùng');
-  assert.deepEqual([...ENTITY_TYPES], ['order', 'product', 'user', 'review', 'supplier', 'receipt']);
+  assert.deepEqual([...ENTITY_TYPES], ['order', 'product', 'user', 'review', 'supplier', 'receipt', 'flash_sale']);
   assert.ok(Object.isFrozen(ACTIONS) && Object.isFrozen(ENTITY_TYPES));
 });
 
@@ -47,6 +48,23 @@ test('action nhà cung cấp / phiếu nhập: buildAuditRow nhận với entity
   }
   assert.throws(() => row(mkReq('admin'), { action: 'RECEIPT_DELETE', entityType: 'receipt' }), /action không hợp lệ/);
   assert.throws(() => row(mkReq('admin'), { action: 'RECEIPT_CREATE', entityType: 'purchase_receipt' }), /entityType/);
+});
+
+test('action Flash Sale: buildAuditRow nhận 3 action với entity flash_sale (admin, staff, cli); action / entity lạ bị từ chối', () => {
+  for (const action of ['FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP']) {
+    for (const req of [mkReq('admin'), mkReq('staff')]) {
+      const r = row(req, { action, entityType: 'flash_sale', entityId: 3, before: null, after: { flash_sale: { name: 'A' } } });
+      assert.deepEqual([r.action, r.entity_type, r.entity_id, r.actor_role], [action, 'flash_sale', '3', req.user.role]);
+    }
+    const c = row(null, { action, entityType: 'flash_sale', entityId: 3, actor: { role: 'cli' } });
+    assert.deepEqual([c.action, c.entity_type, c.actor_role], [action, 'flash_sale', 'cli']);
+  }
+  for (const action of ['FLASH_SALE_CANCEL', 'FLASH_SALE_END', 'FLASH_SALE_DELETE', 'FLASH_SALE_START', 'flash_sale_create', 'flash_sale_stop', 'FLASH_SALE']) {
+    assert.throws(() => row(mkReq('admin'), { action, entityType: 'flash_sale' }), /action không hợp lệ/, action);
+  }
+  for (const entityType of ['flash', 'flashsale', 'FLASH_SALE', 'flash_sales']) {
+    assert.throws(() => row(mkReq('admin'), { action: 'FLASH_SALE_CREATE', entityType }), /entityType/, entityType);
+  }
 });
 
 test('action / entityType sai -> throw; entityId > 50 ký tự -> throw; số -> chuỗi; rỗng -> NULL', () => {

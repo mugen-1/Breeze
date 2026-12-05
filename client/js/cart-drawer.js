@@ -6,6 +6,29 @@
 
     function cart() { return (typeof getCart === 'function') ? getCart() : []; }
 
+    function flashLabel(saleId) {
+        var api = window.BreezeFlashSale;
+        var st = api && typeof api.get === 'function' ? api.get() : null;
+        var round = st && st.round;
+        if (round && round.kind === 'program' && String(round.flash_sale_id) === String(saleId) &&
+            round.title != null && String(round.title) !== '') return String(round.title);
+        return 'Flash Sale';
+    }
+    function fillFlashLabels() {
+        if (!bodyEl) return;
+        bodyEl.querySelectorAll('.price-flash-label').forEach(function (el) {
+            el.textContent = flashLabel(el.getAttribute('data-sale-id'));
+        });
+    }
+    function linePrice(it) {
+        if (!it.flash) return '<span class="cart-line-price">' + money(it.price) + '</span>';
+        return '<span class="cart-line-price is-flash">' +
+            '<span class="price-default">' + money(it.list_price) + '</span> ' +
+            '<span class="price-sale">' + money(it.price) + '</span> ' +
+            '<span class="price-flash-label" data-sale-id="' + esc(it.flash.sale_id) + '"></span>' +
+        '</span>';
+    }
+
     var backdrop, drawer, bodyEl, totalEl, countEl;
 
     function build() {
@@ -86,7 +109,7 @@
                         '<span class="cart-line-name">' + esc(it.name) + '</span>' +
                         (it.size ? '<small>' + esc(window.__i18n.t('pd.thSize')) + ': ' + esc(it.size) + '</small>' : '') +
                         (it.color ? '<small>' + esc(window.__i18n.t('co.metaColor')) + ': ' + esc(it.color) + '</small>' : '') +
-                        '<span class="cart-line-price">' + money(it.price) + '</span>' +
+                        linePrice(it) +
                         '<span class="cart-qty">' +
                             '<button type="button" data-act="dec" aria-label="Giảm">&minus;</button>' +
                             '<span>' + it.qty + '</span>' +
@@ -97,6 +120,7 @@
                     '<button type="button" class="cart-line-remove" data-act="remove">Xóa</button>' +
                 '</div>';
             }).join('');
+            fillFlashLabels();
         }
 
         var total = items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
@@ -144,6 +168,9 @@
 
         // Giỏ đổi (đồng bộ server / merge khi đăng nhập) -> render lại drawer
         document.addEventListener('cartchange', function () { render(); });
+        document.addEventListener('flashsale:change', fillFlashLabels);
+        var api = window.BreezeFlashSale;
+        if (api && api.ready) Promise.resolve(api.ready).then(fillFlashLabels);
     }
 
     if (document.readyState === 'loading') {
