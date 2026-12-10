@@ -48,7 +48,9 @@ if (!fs.existsSync(path.join(SERVER, '.env'))) {
    Nếu 4 bảng dưới đây đang tồn tại thì DROP TABLE users/products sẽ THẤT BẠI vì
    vướng FK -> phải gỡ chúng TRƯỚC. Chỉ chạy ở chế độ --fresh. */
 const DROP_DEPENDENTS_SQL = [
+  "IF OBJECT_ID('dbo.notifications','U') IS NOT NULL DROP TABLE dbo.notifications;",
   "IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name='FK_support_conversations_read_message' AND parent_object_id=OBJECT_ID('dbo.support_conversations')) ALTER TABLE dbo.support_conversations DROP CONSTRAINT FK_support_conversations_read_message;",
+  "IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name='FK_support_conversations_customer_read' AND parent_object_id=OBJECT_ID('dbo.support_conversations')) ALTER TABLE dbo.support_conversations DROP CONSTRAINT FK_support_conversations_customer_read;",
   "IF OBJECT_ID('dbo.support_guest_sessions','U') IS NOT NULL DROP TABLE dbo.support_guest_sessions;",
   "IF OBJECT_ID('dbo.support_messages','U') IS NOT NULL DROP TABLE dbo.support_messages;",
   "IF OBJECT_ID('dbo.support_conversations','U') IS NOT NULL DROP TABLE dbo.support_conversations;",
@@ -171,6 +173,8 @@ const STEPS = [
     desc: 'Nhà cung cấp + phiếu nhập kho (suppliers, purchase_receipts, purchase_receipt_items) + loại PURCHASE_RECEIPT; không seed' },
   { type: 'sql', file: 'db/migrations/030_flash_sales.sql',
     desc: 'Flash Sale vòng lặp (flash_sales, flash_sale_versions, flash_sale_items) + order_items.flash_sale_id; không seed' },
+  { type: 'sql', file: 'db/migrations/031_notifications.sql',
+    desc: 'Thông báo (notifications) + support_conversations.customer_read_message_id; không seed' },
 ];
 
 if (FRESH) {
@@ -192,7 +196,7 @@ let done = 0, skipped = 0;
 
 for (let idx = 0; idx < STEPS.length; idx++) {
   const step = STEPS[idx];
-  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030)_/.test(step.file)) {
+  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031)_/.test(step.file)) {
     skipped++;
     continue;
   }

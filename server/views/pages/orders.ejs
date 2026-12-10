@@ -27,6 +27,10 @@
         <!-- Đang tải / lỗi -->
         <div class="orders-notice" id="orders-status" style="display:none;"></div>
         <div class="orders-flash" id="orders-flash" role="status" hidden></div>
+        <div class="orders-flash is-error orders-target-missing" id="orders-target-missing" role="status" hidden>
+            <span id="orders-target-text" data-i18n="ordTarget.missing">Không tìm thấy đơn hàng này</span>
+            <button type="button" class="orders-target-dismiss" id="orders-target-dismiss" data-action="orders-target-dismiss" aria-label="Đóng" data-i18n-aria="ordTarget.dismiss">&times;</button>
+        </div>
 
         <!-- Danh sách đơn -->
         <div id="orders-list"></div>

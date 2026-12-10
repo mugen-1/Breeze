@@ -9,18 +9,21 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const express = require('express'), realSql = require('mssql'), sharp = require('sharp');
+const { EventEmitter } = require('node:events');
+const notify = require('./helpers/fake-notifications');
+const { hub } = require('../lib/notification-events');
 
 const XSS = '<img src=x onerror=alert(1)>';
 const T0 = '2026-11-16T01:00:00.000Z', T1 = '2026-11-16T02:00:00.000Z';
-let db, failAudit, failSql, directory, png, fileNo;
+let db, failAudit, failSql, failNotify, directory, png, fileNo, published, unsubscribe;
 const rs = (recordset = []) => ({ recordset, recordsets: [recordset], rowsAffected: [recordset.length] });
 const pick = (row, cols) => Object.fromEntries(cols.map(c => [c, row[c]]));
 const colsOf = q => q.slice(q.indexOf('SELECT ') + 7, q.indexOf(' FROM ')).split(',').map(c => c.trim());
 const bySort = (a, b) => a.sort_order - b.sort_order || a.id - b.id;
-class Transaction {
+class Transaction extends EventEmitter {
   async begin() { this.data = structuredClone(db); }
-  async commit() { db = this.data; this.data = null; }
-  async rollback() { this.data = null; db.rollbacks++; }
+  async commit() { db = this.data; this.data = null; this.emit('commit'); }
+  async rollback() { this.data = null; db.rollbacks++; this.emit('rollback'); }
 }
 class Request {
   constructor(tx) { this.tx = tx; this.p = {}; }
@@ -29,6 +32,9 @@ class Request {
     const q = raw.replace(/\s+/g, ' ').trim(), p = this.p, d = this.tx ? this.tx.data : db;
     if (!d) throw new Error('SQL sau commit/rollback');
     if (failSql && q.startsWith(failSql)) throw Object.assign(new Error('PRIVATE sql giả lỗi'), { code: 'EREQUEST' });
+    if (q.includes('dbo.notifications') && failNotify) throw Object.assign(new Error('PRIVATE thông báo giả lỗi'), { code: 'EREQUEST' });
+    const notified = notify.handle(q, p, { rows: d.notifications, users: d.users.map(u => ({ id: u.id, role: u.role, blacklisted: u.is_blacklisted })) });
+    if (notified) return notified;
     // middleware/auth.js (thật): khoá + MERGE theo firebase_uid; trả dòng user đầy đủ như câu SELECT của nó.
     if (q.startsWith('SELECT id FROM dbo.users WITH (UPDLOCK, HOLDLOCK) WHERE firebase_uid')) {
       return rs(d.users.filter(u => u.firebase_uid === p.uid).map(u => ({ id: u.id })));
@@ -128,13 +134,14 @@ app.use('/api/products', require('../routes/products'));
 app.use('/api/admin', require('../routes/admin'));
 let server, base;
 before(async () => {
+  unsubscribe = hub.subscribe(notice => published.push(notice));
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'breeze-review-audit-test-'));
   png = await sharp({ create: { width: 3, height: 2, channels: 3, background: '#123456' } }).png().toBuffer();
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port;
 });
-after(async () => { await new Promise(resolve => server.close(resolve)); fs.rmSync(directory, { recursive: true, force: true }); });
+after(async () => { unsubscribe(); await new Promise(resolve => server.close(resolve)); fs.rmSync(directory, { recursive: true, force: true }); });
 
 const person = (id, key, email, display_name, phone, role) => ({ id, firebase_uid: TOKENS[key], email, display_name, role,
   created_at: new Date(T0), last_login: null, phone, dob: null, gender: null, country: null, avatar_url: null, is_blacklisted: false });
@@ -144,8 +151,8 @@ const buy = (user_id, product_id, variant_id, order_item_id, size_snapshot, colo
   ({ user_id, product_id, variant_id, order_item_id, size_snapshot, color_snapshot, status });
 beforeEach(async () => {
   for (const f of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, f));
-  fileNo = 0; failAudit = false; failSql = null;
-  db = { audit: [], rollbacks: 0, seq: { review: 100, image: 100 },
+  fileNo = 0; failAudit = false; failSql = null; failNotify = false; published = [];
+  db = { audit: [], notifications: [], rollbacks: 0, seq: { review: 100, image: 100 },
     users: [person(1, 'admin', 'admin@example.test', 'Quản Trị', null, 'admin'), BUYER,
       person(4, 'other', 'khac@example.test', 'Khách Khác', null, 'customer'), STAFF,
       person(6, 'nobuy', 'chua.mua@example.test', 'Chưa Mua', null, 'customer')],
@@ -408,4 +415,92 @@ test('quản trị ẩn đánh giá vẫn ghi REVIEW_VISIBILITY (admin), không 
   const r = await call('PATCH', '/api/admin/reviews/91/visibility', { token: 'admin', body: { isHidden: true } });
   assert.deepEqual(r, { status: 200, body: { id: 91, isHidden: true } });
   assert.deepEqual(db.audit.map(x => [x.action, x.actor_role, x.entity_id]), [['REVIEW_VISIBILITY', 'admin', '91']]);
+});
+
+const rows = () => notify.summarize(db.notifications);
+const reviewNotice = (userId, refId, productId, rating) => ({ userId, type: 'review_new', refId: String(refId), data: { productId, rating } });
+const seedNotices = () => {
+  const row = (id, user_id, ref_id, type = 'review_new') => ({ id: String(id), user_id, type, ref_id: String(ref_id), data: {} });
+  db.notifications.push(row(1, 1, 91), row(2, 5, 91), row(3, 1, 92), row(4, 5, 92), row(5, 3, 91, 'order_status'));
+};
+const ids = () => db.notifications.map(x => x.id);
+
+test('thông báo: khách viết đánh giá -> đúng admin và staff nhận, dữ liệu chỉ có sản phẩm và số sao, JSON không đổi', async () => {
+  const r = await sameAsOld('create', () => call('POST', '/api/products/8/reviews', CREATE));
+  assert.equal(r.status, 201);
+  assert.deepEqual(rows(), [reviewNotice(1, 101, 8, 5), reviewNotice(5, 101, 8, 5)]);
+  assert.deepEqual(published.map(x => x.userId).sort(), [1, 5]);
+  assert.doesNotMatch(JSON.stringify(db.notifications), /onerror|img src/);
+});
+
+test('thông báo: staff bị khoá không nhận, khách không nhận', async () => {
+  db.users = db.users.map(u => u.id === 5 ? { ...u, is_blacklisted: true } : u);
+  const r = await call('POST', '/api/products/8/reviews', { body: { rating: 3, variant_id: 81 } });
+  assert.equal(r.status, 201);
+  assert.deepEqual(db.notifications.map(x => x.user_id), [1]);
+});
+
+test('thông báo: staff tự viết đánh giá vẫn theo đúng quy tắc admin + staff có review:moderate', async () => {
+  const r = await call('POST', '/api/products/8/reviews', { token: 'staff', body: { rating: 4, variant_id: 81 } });
+  assert.equal(r.status, 201);
+  assert.deepEqual(rows(), [reviewNotice(1, 101, 8, 4), reviewNotice(5, 101, 8, 4)]);
+});
+
+test('thông báo: sửa đánh giá không tạo cũng không xoá thông báo nào', async () => {
+  seedNotices();
+  const before = structuredClone(db.notifications);
+  assert.equal((await call('PATCH', '/api/products/7/reviews/91', UPDATE)).status, 200);
+  assert.deepEqual(db.notifications, before);
+  assert.deepEqual(published, []);
+});
+
+test('thông báo: chủ đánh giá xoá -> chỉ thông báo review_new của đánh giá đó biến mất, loại khác cùng ref và đánh giá khác còn', async () => {
+  seedNotices();
+  const r = await sameAsOld('delete', () => call('DELETE', '/api/products/7/reviews/91'));
+  assert.equal(r.status, 200);
+  assert.deepEqual(ids(), ['3', '4', '5']);
+  assert.deepEqual(published.map(x => x.userId).sort(), [1, 5]);
+});
+
+test('thông báo: tạo đánh giá bị từ chối (409, 403, 400, 404) không tạo thông báo', async () => {
+  for (const name of ['create-403-chua-mua', 'create-409-da-danh-gia', 'create-400-sai-phan-loai', 'create-404-san-pham']) {
+    await sameAsOld(name, ERRORS[name]);
+  }
+  assert.deepEqual(db.notifications, []);
+  assert.deepEqual(published, []);
+});
+
+test('thông báo: ghi thông báo lỗi khi tạo -> 500 như lỗi máy chủ cũ, không có đánh giá, ảnh vừa tải bị xoá, không thông báo, không publish', async t => {
+  quiet(t);
+  const was = structuredClone({ reviews: db.reviews, images: db.images }), onDisk = files();
+  failNotify = true;
+  const r = await call('POST', '/api/products/8/reviews', CREATE);
+  assert.deepEqual(r, OLD['create-500']);
+  assert.deepEqual([{ reviews: db.reviews, images: db.images }, files(), db.audit.length, db.notifications, published], [was, onDisk, 0, [], []]);
+});
+
+test('thông báo: audit() lỗi khi tạo -> không có thông báo, không publish', async t => {
+  quiet(t);
+  failAudit = true;
+  assert.deepEqual(await call('POST', '/api/products/8/reviews', CREATE), OLD['create-500']);
+  assert.deepEqual([db.notifications, published], [[], []]);
+});
+
+test('thông báo: ghi thông báo lỗi khi xoá -> 500 như cũ, đánh giá + ảnh + file + thông báo còn nguyên', async t => {
+  quiet(t);
+  seedNotices();
+  const was = structuredClone({ reviews: db.reviews, images: db.images, notifications: db.notifications }), onDisk = files();
+  failNotify = true;
+  assert.deepEqual(await call('DELETE', '/api/products/7/reviews/91'), OLD['delete-500']);
+  assert.deepEqual({ reviews: db.reviews, images: db.images, notifications: db.notifications }, was);
+  assert.deepEqual([files(), db.audit.length, published], [onDisk, 0, []]);
+});
+
+test('thông báo: audit() lỗi khi xoá -> thông báo còn nguyên', async t => {
+  quiet(t);
+  seedNotices();
+  failAudit = true;
+  assert.deepEqual(await call('DELETE', '/api/products/7/reviews/91'), OLD['delete-500']);
+  assert.deepEqual(ids(), ['1', '2', '3', '4', '5']);
+  assert.deepEqual(published, []);
 });

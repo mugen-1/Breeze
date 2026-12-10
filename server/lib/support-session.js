@@ -49,7 +49,8 @@ async function mergeGuest(pool, principal, hash) {
     if (!own) {
       await req(tx).input('cid', sql.BigInt, source.id).input('uid', sql.Int, principal.userId).query(`
         DELETE FROM dbo.support_guest_sessions WHERE conversation_id=@cid;
-        UPDATE dbo.support_conversations SET user_id=@uid,history_revision=history_revision+1 WHERE id=@cid;`);
+        UPDATE dbo.support_conversations SET user_id=@uid,history_revision=history_revision+1,
+          customer_read_message_id=(SELECT MAX(id) FROM dbo.support_messages WHERE conversation_id=@cid AND sender_kind='admin') WHERE id=@cid;`);
     } else {
       await req(tx).input('source', sql.BigInt, source.id).input('target', sql.BigInt, own.id).query(`
         -- One cursor cannot represent two disjoint read sets. Preserve every
@@ -60,7 +61,11 @@ async function mergeGuest(pool, principal, hash) {
           AND sender_kind='customer' AND (@unread IS NULL OR id<@unread));
         DECLARE @created DATETIME2=(SELECT MIN(created_at) FROM dbo.support_conversations WHERE id IN (@source,@target));
         DECLARE @updated DATETIME2=(SELECT MAX(updated_at) FROM dbo.support_conversations WHERE id IN (@source,@target));
-        UPDATE dbo.support_conversations SET admin_read_message_id=NULL WHERE id IN (@source,@target);
+        DECLARE @targetRead BIGINT=(SELECT customer_read_message_id FROM dbo.support_conversations WHERE id=@target);
+        DECLARE @sourceSeen BIGINT=(SELECT MAX(id) FROM dbo.support_messages WHERE conversation_id=@source AND sender_kind='admin');
+        DECLARE @bound BIGINT=CASE WHEN @targetRead IS NULL THEN @sourceSeen
+          WHEN @sourceSeen IS NULL OR @targetRead>=@sourceSeen THEN @targetRead ELSE @sourceSeen END;
+        UPDATE dbo.support_conversations SET admin_read_message_id=NULL,customer_read_message_id=NULL WHERE id IN (@source,@target);
         DECLARE @wait BIGINT=(SELECT TOP(1) id FROM dbo.support_messages WHERE conversation_id IN (@source,@target)
           AND system_code='first_wait' ORDER BY created_at,id);
         DELETE FROM dbo.support_messages WHERE conversation_id IN (@source,@target) AND system_code='first_wait' AND id<>@wait;
@@ -71,7 +76,8 @@ async function mergeGuest(pool, principal, hash) {
             AND (t.admin_actor_id=s.admin_actor_id OR (t.admin_actor_id IS NULL AND s.admin_actor_id IS NULL)) AND t.client_message_id=s.client_message_id);
         UPDATE dbo.support_messages SET conversation_id=@target WHERE conversation_id=@source;
         DELETE FROM dbo.support_conversations WHERE id=@source;
-        UPDATE dbo.support_conversations SET admin_read_message_id=@cursor,created_at=@created,updated_at=@updated,history_revision=history_revision+1 WHERE id=@target;`);
+        DECLARE @customerCursor BIGINT=(SELECT MAX(id) FROM dbo.support_messages WHERE conversation_id=@target AND id<=@bound);
+        UPDATE dbo.support_conversations SET admin_read_message_id=@cursor,customer_read_message_id=@customerCursor,created_at=@created,updated_at=@updated,history_revision=history_revision+1 WHERE id=@target;`);
     }
     return { merged: true, conversationId: targetId };
   });

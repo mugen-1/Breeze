@@ -81,6 +81,7 @@ function createStream(options = {}) {
     try { res.flushHeaders(); } catch (_) { close(); return; }
     unsubscribe = bus.subscribe(notice => {
       if (notice.audience === 'admin' && scope.kind !== 'admin') return;
+      if (notice.audience === 'customer' && scope.kind === 'admin') return;
       if (scope.kind !== 'admin' && notice.conversationId !== scope.conversationId &&
           !(scope.kind === 'customer' && notice.customerId === scope.userId)) return;
       if (notice.reset) {

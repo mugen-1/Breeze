@@ -14,6 +14,10 @@ router.use(requirePermission('support:reply')); // Mọi route dưới /api/admi
 router.get('/events', handle(async (req, res) => {
   await stream.open(req, res, { ...principal(req), firebaseUid: req.user.firebase_uid });
 }));
+router.get('/unread', handle(async (req, res) => {
+  if (Object.keys(req.query).length) throw new support.SupportError(400, 'SUPPORT_INVALID_INPUT', 'Dữ liệu chat không hợp lệ');
+  res.json({ unread: await support.adminUnread(await getPool()) });
+}));
 router.get('/conversations', handle(async (req, res) => {
   const options = support.inboxInput(req.query);
   res.json(await support.inbox(await getPool(), principal(req), options));

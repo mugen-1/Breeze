@@ -34,6 +34,7 @@ const privacyRouter = require('./routes/privacy');
 const accountRouter = require('./routes/account');
 const adminRouter = require('./routes/admin');
 const supportRouter = require('./routes/support');
+const notificationsRouter = require('./routes/notifications');
 
 const app = express();
 // Chỉ tin proxy chạy trên loopback (cloudflared cùng máy). Nhờ vậy req.ip là IP thật
@@ -110,6 +111,7 @@ app.use('/api/account/privacy-settings', privacyRouter);
 app.use('/api/account', accountRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/support', supportRouter);
+app.use('/api/notifications', notificationsRouter);
 
 // --- Static: ảnh đại diện -----------------------------------------------------
 // Chỉ phục vụ ĐÚNG folder uploads/avatars (không phải cả uploads/), express.static
@@ -221,4 +223,5 @@ httpServer.on('close', () => {
   if (supportCleanup) supportCleanup.stop();
   if (jobsWorker) jobsWorker.stop().catch(() => {});
   require('./middleware/support-stream').stream.closeAll();
+  require('./middleware/notification-stream').stream.closeAll();
 });

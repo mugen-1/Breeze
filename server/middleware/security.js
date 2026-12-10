@@ -174,8 +174,11 @@ function buildApiLimiter({ windowMs = 15 * 60 * 1000, limit = 300 } = {}) {
     if ((read && route === '/me') || accountSession) {
       return session(req, res, next);
     }
-    if ((req.method === 'POST' && (route === '/support/heartbeat' || route === '/support/session')) ||
-        (read && (route === '/support/events' || route === '/admin/support/events'))) {
+    if ((req.method === 'POST' && (route === '/support/heartbeat' || route === '/support/session' || route === '/support/read')) ||
+        (read && (route === '/support/events' || route === '/admin/support/events' ||
+          route === '/support/unread' || route === '/admin/support/unread' ||
+          route === '/notifications/unread' || route === '/admin/notifications/unread' ||
+          route === '/notifications/events' || route === '/admin/notifications/events'))) {
       return realtime(req, res, next);
     }
     return general(req, res, next);

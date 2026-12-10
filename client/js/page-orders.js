@@ -36,6 +36,77 @@ function _ordersFlash(message, isError) {
     el.classList.toggle('is-error', !!isError);
     el.hidden = !message;
 }
+
+var ORDER_TARGET_MS = 3000;
+var ORDER_ID_MAX = 2147483647;
+var _orderTarget = { state: 'pending', id: null, until: 0, timer: null };
+
+function _orderParam() {
+    var search = window.location && typeof window.location.search === 'string' ? window.location.search : '';
+    var raw = new URLSearchParams(search).get('order');
+    if (raw === null || !/^[1-9][0-9]{0,9}$/.test(raw)) return null;
+    var id = Number(raw);
+    return id <= ORDER_ID_MAX ? id : null;
+}
+function _orderCard(id) {
+    var list = document.getElementById('orders-list');
+    return list && id !== null ? list.querySelector('.order-card[data-order-id="' + id + '"]') : null;
+}
+function _reducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function _renderTargetNotice() {
+    var box = document.getElementById('orders-target-missing');
+    if (!box) return;
+    var missing = _orderTarget.state === 'missing';
+    box.hidden = !missing;
+    if (!missing) return;
+    document.getElementById('orders-target-text').textContent = t('ordTarget.missing');
+    document.getElementById('orders-target-dismiss').setAttribute('aria-label', t('ordTarget.dismiss'));
+}
+function _endTargetHighlight() {
+    var target = _orderTarget;
+    if (target.timer) { clearTimeout(target.timer); target.timer = null; }
+    var card = _orderCard(target.id);
+    if (card) card.classList.remove('is-target');
+    target.state = 'done';
+}
+function _showTarget(card) {
+    var target = _orderTarget;
+    target.state = 'shown';
+    target.until = Date.now() + ORDER_TARGET_MS;
+    card.classList.add('is-target');
+    if (typeof card.scrollIntoView === 'function') {
+        card.scrollIntoView({ behavior: _reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    }
+    card.setAttribute('tabindex', '-1');
+    if (typeof card.focus === 'function') card.focus({ preventScroll: true });
+    target.timer = setTimeout(_endTargetHighlight, ORDER_TARGET_MS);
+}
+function _advanceOrderTarget() {
+    var target = _orderTarget;
+    if (target.state === 'pending') {
+        target.id = _orderParam();
+        if (target.id === null) { target.state = 'done'; return; }
+        var card = _orderCard(target.id);
+        if (card) _showTarget(card); else target.state = 'missing';
+        return;
+    }
+    if (target.state !== 'shown') return;
+    if (Date.now() >= target.until) { _endTargetHighlight(); return; }
+    var current = _orderCard(target.id);
+    if (current) current.classList.add('is-target');
+}
+function _syncOrderTarget() {
+    _advanceOrderTarget();
+    _renderTargetNotice();
+}
+function _dismissTargetNotice() {
+    if (_orderTarget.state !== 'missing') return;
+    _orderTarget.state = 'done';
+    _renderTargetNotice();
+}
+
 function _closeCancel() {
     if (_cancelBusy) return;
     document.getElementById('orders-cancel-overlay').hidden = true;
@@ -167,6 +238,7 @@ function render() {
         _show('orders-empty', true); _show('orders-status', false);
         document.getElementById('orders-list').innerHTML = '';
         document.getElementById('orders-continue').style.display = 'none';
+        _syncOrderTarget();
         return;
     }
 
@@ -188,7 +260,7 @@ function render() {
 
         var stLabel = statusMap[o.status] || o.status;
         return '' +
-            '<div class="order-card">' +
+            '<div class="order-card" data-order-id="' + esc(o.id) + '">' +
                 '<div class="order-head">' +
                     '<span class="oh-id">' + (op.orderNo || 'Đơn hàng #') + esc(window.BreezeOrderShipping.code(o)) + '</span>' +
                     '<span class="oh-meta">' + (op.date || 'Ngày đặt') + ': ' + fmtDate(o.created_at) + '</span>' +
@@ -211,6 +283,7 @@ function render() {
             '</div>';
     }).join('');
     document.getElementById('orders-list').innerHTML = html;
+    _syncOrderTarget();
 }
 
 function loadOrders() {
@@ -251,6 +324,7 @@ document.addEventListener('click', function (event) {
     if (key === 'order-cancel-open') _openCancel(Number(action.getAttribute('data-order-id')), action);
     if (key === 'order-cancel-close') _closeCancel();
     if (key === 'order-cancel-submit') _submitCancel();
+    if (key === 'orders-target-dismiss') _dismissTargetNotice();
 });
 document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && !document.getElementById('orders-cancel-overlay').hidden) _closeCancel();

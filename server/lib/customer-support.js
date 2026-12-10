@@ -48,6 +48,10 @@ function readInput(value) {
   if (value.messageCount !== undefined && (typeof value.messageCount !== 'string' || !/^[1-9]\d{0,18}$/.test(value.messageCount) || BigInt(value.messageCount) > 9223372036854775807n)) invalid();
   return { messageId: id(value.messageId), ...(value.messageCount !== undefined ? { messageCount: value.messageCount } : {}) };
 }
+function customerReadInput(value) {
+  fields(value, ['messageId']);
+  return { messageId: id(value.messageId) };
+}
 function hashToken(token) { return createHash('sha256').update(token).digest(); }
 function unauthorized() { return new SupportError(401, 'SUPPORT_SESSION_EXPIRED', 'Phiên chat không hợp lệ hoặc đã hết hạn'); }
 function missing() { return new SupportError(404, 'SUPPORT_NOT_FOUND', 'Không tìm thấy hội thoại'); }
@@ -192,8 +196,18 @@ async function startGuest(pool, profile, token) {
   hub.publish({ conversationId: result.conversationId, customerId: null });
   return { ...result, token };
 }
+async function countCustomerUnread(tx, cid, readId) {
+  const row = (await request(tx).input('cid', sql.BigInt, cid).input('mid', sql.BigInt, readId == null ? 0 : readId)
+    .query("SELECT COUNT(*) AS n FROM dbo.support_messages WHERE conversation_id=@cid AND sender_kind='admin' AND id>@mid;")).recordset[0];
+  return row.n;
+}
+async function customerReadState(tx, row) {
+  return { customerReadMessageId: row.customer_read_message_id == null ? null : String(row.customer_read_message_id),
+    unread: await countCustomerUnread(tx, row.id, row.customer_read_message_id) };
+}
 async function currentConversation(pool, principal) {
-  return inConversation(pool, principal, null, false, async (_tx, row) => ({ conversation: conversationDTO(row) }));
+  return inConversation(pool, principal, null, false, async (tx, row) => ({ conversation: conversationDTO(row),
+    ...(principal.kind === 'customer' ? await customerReadState(tx, row) : {}) }));
 }
 async function history(pool, principal, cid, options) {
   return inConversation(pool, principal, cid, false, async (tx, row) => {
@@ -213,8 +227,10 @@ async function history(pool, principal, cid, options) {
     const nextBefore = more ? String(rows[rows.length - 1].id) : null;
     const count = principal.kind === 'admin' && (await request(tx).input('cid', sql.BigInt, row.id)
       .query('SELECT CONVERT(varchar(20),COUNT_BIG(*)) AS n FROM dbo.support_messages WHERE conversation_id=@cid;')).recordset[0].n;
+    const customerState = principal.kind === 'customer' && await customerReadState(tx, row);
     return { conversation: conversationDTO(row), messages: rows.reverse().map(m => messageDTO(m, principal.kind === 'admin')), nextBefore, historyRevision: String(row.history_revision),
-      ...(principal.kind === 'admin' ? { readMessageId: row.admin_read_message_id == null ? null : String(row.admin_read_message_id), messageCount: count } : {}) };
+      ...(principal.kind === 'admin' ? { readMessageId: row.admin_read_message_id == null ? null : String(row.admin_read_message_id), messageCount: count } : {}),
+      ...(customerState || {}) };
   });
 }
 async function markRead(pool, principal, cid, messageId, messageCount) {
@@ -240,6 +256,41 @@ async function markRead(pool, principal, cid, messageId, messageCount) {
   });
   if (changed) hub.publish({ audience: 'admin', conversationId: result.conversationId });
   return result;
+}
+async function markCustomerRead(pool, principal, messageId) {
+  if (!principal || principal.kind !== 'customer') {
+    throw new SupportError(403, 'SUPPORT_CUSTOMER_ONLY', 'Chỉ khách hàng đăng nhập được đánh dấu đã đọc');
+  }
+  id(messageId);
+  let changed = false, owner = null;
+  const result = await inConversation(pool, principal, null, false, async (tx, row) => {
+    const target = (await request(tx).input('cid', sql.BigInt, row.id).input('mid', sql.BigInt, messageId)
+      .query('SELECT id FROM dbo.support_messages WHERE conversation_id=@cid AND id=@mid;')).recordset[0];
+    if (!target) throw missing();
+    owner = row.user_id;
+    changed = row.customer_read_message_id == null || BigInt(messageId) > BigInt(row.customer_read_message_id);
+    if (changed) await request(tx).input('cid', sql.BigInt, row.id).input('mid', sql.BigInt, messageId)
+      .query('UPDATE dbo.support_conversations SET customer_read_message_id=@mid WHERE id=@cid;');
+    const readMessageId = changed ? messageId : String(row.customer_read_message_id);
+    return { conversationId: String(row.id), readMessageId, unread: await countCustomerUnread(tx, row.id, readMessageId) };
+  });
+  if (!result) throw missing();
+  if (changed) hub.publish({ audience: 'customer', conversationId: result.conversationId, customerId: owner });
+  return result;
+}
+async function customerUnread(pool, userId) {
+  const row = (await pool.request().input('uid', sql.Int, userId).query(`SELECT COUNT(*) AS n
+    FROM dbo.support_conversations c JOIN dbo.support_messages m ON m.conversation_id=c.id
+    WHERE c.user_id=@uid AND m.sender_kind='admin' AND m.id>COALESCE(c.customer_read_message_id,0);`)).recordset[0];
+  return row.n;
+}
+async function adminUnread(pool) {
+  const row = (await pool.request().query(`SELECT COUNT(*) AS n FROM dbo.support_conversations c
+    WHERE (c.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM dbo.support_guest_sessions g
+      WHERE g.conversation_id=c.id AND g.revoked_at IS NULL AND g.expires_at>SYSUTCDATETIME()))
+      AND EXISTS (SELECT 1 FROM dbo.support_messages m WHERE m.conversation_id=c.id
+        AND m.sender_kind='customer' AND (c.admin_read_message_id IS NULL OR m.id>c.admin_read_message_id));`)).recordset[0];
+  return row.n;
 }
 async function send(pool, principal, cid, data) {
   let owner;
@@ -292,5 +343,5 @@ async function inbox(pool, principal, options) {
       conversations: result.recordsets[1].map(row => ({ ...conversationDTO(row), name: row.name, email: row.email, preview: row.preview, unread: row.unread })) };
   });
 }
-module.exports = { SupportError, GUEST_IDLE_SECONDS, id, messageInput, guestInput, historyInput, inboxInput, readInput,
-  hashToken, startGuest, currentConversation, history, send, inbox, streamAccess, markRead };
+module.exports = { SupportError, GUEST_IDLE_SECONDS, id, messageInput, guestInput, historyInput, inboxInput, readInput, customerReadInput,
+  hashToken, startGuest, currentConversation, history, send, inbox, streamAccess, markRead, markCustomerRead, customerUnread, adminUnread };

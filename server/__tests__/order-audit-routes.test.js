@@ -7,15 +7,18 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const { EventEmitter } = require('node:events');
+const notify = require('./helpers/fake-notifications');
+const { hub } = require('../lib/notification-events');
 
 const XSS = '<img src=x onerror=alert(1)>';
-let db, actor, events, failAudit, onBegin;
+let db, actor, events, failAudit, failNotify, onBegin, published, unsubscribe;
 const clone = x => structuredClone(x);
 const rs = (recordset = [], affected = recordset.length) => ({ recordset, recordsets: [recordset], rowsAffected: [affected] });
-class Transaction {
+class Transaction extends EventEmitter {
   async begin() { if (onBegin) { const fn = onBegin; onBegin = null; fn(db); } this.data = clone(db); events.push('begin'); }
-  async commit() { db = this.data; events.push('commit'); }
-  async rollback() { this.data = null; events.push('rollback'); }
+  async commit() { db = this.data; events.push('commit'); this.emit('commit'); }
+  async rollback() { this.data = null; events.push('rollback'); this.emit('rollback'); }
 }
 class Request {
   constructor(tx) { this.tx = tx; this.p = {}; }
@@ -25,6 +28,9 @@ class Request {
 const ord = d => d.orders.find(o => o.id === 7);
 function handle(q, p, d, inTx) {
   if (!d) throw new Error('SQL sau rollback');
+  if (q.includes('dbo.notifications') && failNotify) throw new Error('thông báo giả lỗi');
+  const notified = notify.handle(q, p, { rows: d.notifications });
+  if (notified) return notified;
   const o = d.orders.find(x => x.id === p.id);
   if (q.startsWith('INSERT INTO dbo.audit_logs')) {
     assert.ok(inTx, 'audit phải chạy trong transaction');
@@ -67,7 +73,8 @@ function handle(q, p, d, inTx) {
     Object.assign(o, { status: p.status, shipping_status: p.shippingStatus });
     return rs([q.includes('INSERTED.shipping_version')
       ? { id: o.id, order_code: o.order_code, status: o.status, shipping_version: o.shipping_version, shipping_status: o.shipping_status,
-        ...(q.includes('INSERTED.created_at') ? { created_at: o.created_at } : {}) }
+        ...(q.includes('INSERTED.created_at') ? { created_at: o.created_at } : {}),
+        ...(q.includes('INSERTED.user_id') ? { user_id: o.user_id } : {}) }
       : { id: o.id, status: o.status, total_amount: o.total_amount, created_at: o.created_at, user_id: o.user_id,
         order_code: o.order_code, shipping_status: o.shipping_status }]);
   }
@@ -100,17 +107,18 @@ app.use('/api/admin', require('../routes/admin'));
 app.use('/api/orders', require('../routes/orders'));
 let server, base;
 before(async () => {
+  unsubscribe = hub.subscribe(notice => published.push(notice));
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port;
 });
-after(async () => { await new Promise(resolve => server.close(resolve)); });
+after(async () => { unsubscribe(); await new Promise(resolve => server.close(resolve)); });
 const ADMIN = { id: 1, email: 'admin@example.test', role: 'admin' };
 const STAFF = { id: 2, email: 'staff@example.test', role: 'staff' };
 const CUSTOMER = { id: 3, email: 'khach@example.test', role: 'customer', is_blacklisted: false };
 const CREATED = '2026-11-16T01:00:00.000Z';
 function reset(status = 'pending', shipping = 'pending_pickup', method = 'cod') {
-  db = { audit: [], movements: [],
+  db = { audit: [], movements: [], notifications: [],
     orders: [{ id: 7, order_code: 1007, user_id: 3, status, total_amount: 105000, currency: 'VND', PaymentMethod: method,
       VoucherCode: null, DiscountAmount: 0, shipping_name: 'Khách', shipping_phone: '0901234567', shipping_address: '12 Test',
       shipping_ward: 'P1', shipping_district: 'Q1', shipping_city: 'HCM', delivery_note: XSS, shipping_method: 'GHN_STANDARD',
@@ -122,7 +130,7 @@ function reset(status = 'pending', shipping = 'pending_pickup', method = 'cod') 
       created_at: CREATED, paid_at: null, card_number: '4111111111111111', gateway_token: 'tok_secret' }],
     products: [{ id: 5, stock: 3 }], variants: [{ id: 50, product_id: 5, stock: 3 }] };
 }
-beforeEach(() => { reset(); actor = ADMIN; events = []; failAudit = false; onBegin = null; });
+beforeEach(() => { reset(); actor = ADMIN; events = []; failAudit = false; failNotify = false; onBegin = null; published = []; });
 async function call(method, path, body) {
   const r = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -295,3 +303,124 @@ for (const [name, setup, run] of [
     assert.equal(db.jobs, undefined);
   });
 }
+
+const noticeRows = () => notify.summarize(db.notifications);
+const status = (orderCode, state) => ({ userId: 3, type: 'order_status', refId: '7', data: { orderCode, status: state } });
+test('thông báo: PUT pending -> confirmed tạo đúng 1 order_status cho chủ đơn, publish sau commit', async () => {
+  assert.equal((await putStatus('confirmed')).status, 200);
+  assert.deepEqual(noticeRows(), [status('1007', 'confirmed')]);
+  assert.deepEqual(published, [{ userId: 3 }]);
+  assert.deepEqual(events, ['begin', 'commit']);
+});
+test('thông báo: PUT processing -> shipping kéo theo shipping_status vẫn chỉ 1 thông báo order_status', async () => {
+  reset('processing', 'pending_pickup');
+  assert.equal((await putStatus('shipping')).status, 200);
+  assert.equal(db.orders[0].shipping_status, 'picked_up');
+  assert.deepEqual(noticeRows(), [status('1007', 'shipping')]);
+  assert.equal(published.length, 1);
+});
+test('thông báo: PUT shipping -> completed (kéo theo delivered) chỉ 1 thông báo', async () => {
+  reset('shipping', 'out_for_delivery');
+  assert.equal((await putStatus('completed')).status, 200);
+  assert.deepEqual(noticeRows(), [status('1007', 'completed')]);
+});
+for (const [from, to, shipping] of [['paid', 'processing', 'pending_pickup'], ['shipped', 'completed', 'out_for_delivery'], ['paid', 'cancelled', 'pending_pickup']]) {
+  test(`thông báo: đơn cũ '${from}' -> '${to}' qua được bộ kiểm dữ liệu và tạo 1 thông báo`, async () => {
+    reset(from, shipping);
+    assert.equal((await putStatus(to)).status, 200);
+    assert.deepEqual(noticeRows(), [status('1007', to)]);
+  });
+}
+test('thông báo: đơn cũ không có order_code dùng mã đơn làm nhãn như giao diện đang làm', async () => {
+  reset('pending', 'pending_pickup'); db.orders[0].order_code = null;
+  assert.equal((await putStatus('confirmed')).status, 200);
+  assert.deepEqual(noticeRows(), [status('7', 'confirmed')]);
+});
+test('thông báo: PATCH vận chuyển tạo đúng 1 order_shipping với status kéo theo', async () => {
+  reset('processing', 'pending_pickup');
+  assert.equal((await patchShip('picked_up')).status, 200);
+  assert.deepEqual(noticeRows(), [{ userId: 3, type: 'order_shipping', refId: '7', data: { orderCode: '1007', status: 'shipping', shippingStatus: 'picked_up' } }]);
+  assert.deepEqual(published, [{ userId: 3 }]);
+  reset('shipping', 'out_for_delivery'); published = [];
+  assert.equal((await patchShip('delivered')).status, 200);
+  assert.deepEqual(noticeRows(), [{ userId: 3, type: 'order_shipping', refId: '7', data: { orderCode: '1007', status: 'completed', shippingStatus: 'delivered' } }]);
+});
+test('thông báo: PATCH trên đơn cũ giữ trạng thái shipped vẫn qua được bộ kiểm dữ liệu', async () => {
+  reset('shipped', 'picked_up');
+  assert.equal((await patchShip('in_transit')).status, 200);
+  assert.deepEqual(noticeRows().map(row => row.data), [{ orderCode: '1007', status: 'shipped', shippingStatus: 'in_transit' }]);
+});
+test('thông báo: chuỗi pending -> confirmed -> processing -> shipping -> completed và 1 đơn huỷ, thông báo khách khác không đổi', async () => {
+  const other = { id: '900', user_id: 4, type: 'order_status', ref_id: '55', data: { orderCode: '2000', status: 'confirmed' } };
+  db.notifications.push(structuredClone(other));
+  for (const next of ['confirmed', 'processing', 'shipping']) assert.equal((await putStatus(next)).status, 200);
+  assert.equal((await patchShip('in_transit')).status, 200);
+  assert.equal((await patchShip('out_for_delivery')).status, 200);
+  assert.equal((await patchShip('delivered')).status, 200);
+  const mine = noticeRows().filter(row => row.userId === 3);
+  assert.deepEqual(mine.map(row => [row.type, row.data.status, row.data.shippingStatus || null]), [
+    ['order_status', 'confirmed', null], ['order_status', 'processing', null], ['order_status', 'shipping', null],
+    ['order_shipping', 'shipping', 'in_transit'], ['order_shipping', 'shipping', 'out_for_delivery'], ['order_shipping', 'completed', 'delivered']]);
+  reset(); db.notifications.push(structuredClone(other));
+  assert.equal((await putStatus('cancelled')).status, 200);
+  assert.deepEqual(noticeRows().filter(row => row.userId === 3), [status('1007', 'cancelled')]);
+  assert.deepEqual(db.notifications.find(row => row.id === '900'), other);
+});
+test('thông báo: admin huỷ đơn tạo đúng 1 thông báo, khách tự huỷ không tạo', async () => {
+  assert.equal((await putStatus('cancelled')).status, 200);
+  assert.deepEqual(noticeRows(), [status('1007', 'cancelled')]);
+  reset(); actor = CUSTOMER; published = [];
+  assert.equal((await call('POST', '/api/orders/7/cancel', { reason: 'wrong_item' })).status, 200);
+  assert.deepEqual(db.notifications, []);
+  assert.deepEqual(published, []);
+});
+test('thông báo: đơn không có chủ (user_id NULL) không lỗi và không tạo thông báo', async () => {
+  db.orders[0].user_id = null;
+  assert.equal((await putStatus('confirmed')).status, 200);
+  assert.equal((await putStatus('processing')).status, 200);
+  assert.equal((await patchShip('picked_up')).status, 200);
+  assert.deepEqual(db.notifications, []);
+  reset(); db.orders[0].user_id = null;
+  assert.equal((await putStatus('cancelled')).status, 200);
+  assert.deepEqual([db.notifications, published], [[], []]);
+});
+test('thông báo: lỗi khi ghi thông báo -> rollback toàn bộ, 500 như cũ, không publish', async (t) => {
+  quiet(t); failNotify = true; const original = clone(db);
+  assert.deepEqual(await putStatus('confirmed'), { status: 500, body: { status: 'error', message: 'Không cập nhật được trạng thái đơn' } });
+  assert.deepEqual(db, original);
+  reset('processing', 'pending_pickup'); failNotify = true; const shipOriginal = clone(db);
+  assert.deepEqual(await patchShip('picked_up'), { status: 500, body: { status: 'error', message: 'Không cập nhật được vận chuyển' } });
+  assert.deepEqual(db, shipOriginal);
+  reset(); failNotify = true; const cancelOriginal = clone(db);
+  assert.deepEqual(await putStatus('cancelled'), { status: 500, body: { status: 'error', message: 'Không cập nhật được trạng thái đơn' } });
+  assert.deepEqual(db, cancelOriginal);
+  assert.deepEqual(published, []);
+});
+test('thông báo: audit lỗi thì không còn thông báo nào và không publish', async (t) => {
+  quiet(t); failAudit = true;
+  assert.equal((await putStatus('confirmed')).status, 500);
+  assert.deepEqual([db.notifications, published], [[], []]);
+});
+test('thông báo: xoá đơn gỡ thông báo order_status + order_shipping của đơn, giữ nguyên của đơn/khách khác, publish đúng chủ', async () => {
+  const keep = [{ id: '901', user_id: 3, type: 'order_status', ref_id: '8', data: { orderCode: '1008', status: 'confirmed' } },
+    { id: '902', user_id: 4, type: 'order_status', ref_id: '9', data: { orderCode: '1009', status: 'confirmed' } },
+    { id: '903', user_id: 3, type: 'review_new', ref_id: '7', data: { productId: 5, rating: 4 } }];
+  db.notifications.push({ id: '801', user_id: 3, type: 'order_status', ref_id: '7', data: { orderCode: '1007', status: 'confirmed' } },
+    { id: '802', user_id: 3, type: 'order_shipping', ref_id: '7', data: { orderCode: '1007', status: 'shipping', shippingStatus: 'picked_up' } },
+    ...structuredClone(keep));
+  assert.deepEqual(await del(), { status: 200, body: { status: 'ok', deletedId: 7, restoredStock: true } });
+  assert.deepEqual(db.notifications, keep);
+  assert.deepEqual(published, [{ userId: 3 }]);
+});
+test('thông báo: xoá đơn lỗi audit -> thông báo của đơn vẫn còn, không publish', async (t) => {
+  quiet(t);
+  db.notifications.push({ id: '801', user_id: 3, type: 'order_status', ref_id: '7', data: { orderCode: '1007', status: 'confirmed' } });
+  failAudit = true; const original = clone(db);
+  assert.equal((await del()).status, 500);
+  assert.deepEqual(db, original);
+  assert.deepEqual(published, []);
+});
+test('thông báo: xoá đơn không có thông báo nào vẫn chạy bình thường, không publish', async () => {
+  assert.equal((await del()).status, 200);
+  assert.deepEqual([db.notifications, published], [[], []]);
+});

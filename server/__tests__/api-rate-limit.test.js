@@ -53,6 +53,64 @@ test('customer and admin SSE share the bounded background quota', async t => {
   assert.equal((await call('/api/me')).status, 401);
 });
 
+test('unread counters and customer read acknowledgements share the bounded background quota', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/support/unread')).status, 200);
+  assert.equal((await call('/api/admin/support/unread')).status, 200);
+  assert.equal((await call('/api/support/read', 'POST')).status, 429);
+  assert.equal((await call('/api/support/unread')).status, 429);
+  assert.equal((await call('/api/me')).status, 401);
+  assert.equal((await call('/api/cart')).status, 200);
+});
+
+test('notification unread counters share the bounded background quota', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/notifications/unread')).status, 200);
+  assert.equal((await call('/api/admin/notifications/unread')).status, 200);
+  assert.equal((await call('/api/notifications/unread')).status, 429);
+  assert.equal((await call('/api/admin/notifications/unread')).status, 429);
+  assert.equal((await call('/api/me')).status, 401);
+  assert.equal((await call('/api/cart')).status, 200);
+});
+
+test('notification event streams share the bounded background quota', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/notifications/events')).status, 200);
+  assert.equal((await call('/api/admin/notifications/events')).status, 200);
+  assert.equal((await call('/api/notifications/events')).status, 429);
+  assert.equal((await call('/api/admin/notifications/events')).status, 429);
+  assert.equal((await call('/api/support/events')).status, 429);
+  assert.equal((await call('/api/me')).status, 401);
+  assert.equal((await call('/api/cart')).status, 200);
+});
+
+test('notification event streams do not consume the shopping quota', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/notifications/events')).status, 200);
+  assert.equal((await call('/api/admin/notifications/events')).status, 200);
+  assert.equal((await call('/api/products')).status, 200);
+  assert.equal((await call('/api/products')).status, 200);
+  assert.equal((await call('/api/products')).status, 429);
+});
+
+test('notification list and read actions stay in the general group, not the background group', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/notifications')).status, 200);
+  assert.equal((await call('/api/notifications/5/read', 'POST')).status, 200);
+  assert.equal((await call('/api/notifications/unread')).status, 200);
+  assert.equal((await call('/api/admin/notifications/unread')).status, 200);
+  assert.equal((await call('/api/notifications')).status, 429);
+});
+
+test('read acknowledgement is counted in the background group, not the shopping group', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/support/read', 'POST')).status, 200);
+  assert.equal((await call('/api/support/read', 'POST')).status, 200);
+  assert.equal((await call('/api/support/read', 'POST')).status, 429);
+  assert.equal((await call('/api/products')).status, 200);
+  assert.equal((await call('/api/products')).status, 200);
+});
+
 test('session API is still rate limited, including unauthenticated requests', async t => {
   const call = await setup(t);
   assert.equal((await call('/api/me')).status, 401);

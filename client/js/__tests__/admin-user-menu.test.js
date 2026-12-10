@@ -16,8 +16,17 @@ console.log('admin-user-menu.js');
 
 // ---- Markup / CSS / i18n tĩnh ------------------------------------------------
 check('old header account icon removed', !/adm-account|btn-logout|adm-logout/.test(html));
-check('header keeps language host, search and bell',
-  html.includes('id="lang-switcher-host"') && html.includes('id="top-search"') && html.includes('class="adm-bell"'));
+check('header keeps language host, search and exactly one bell',
+  html.includes('id="lang-switcher-host"') && html.includes('id="top-search"') && (html.match(/class="adm-bell"/g) || []).length === 1);
+const bellTag = (html.match(/<button type="button" class="adm-bell"[^>]*>/) || [''])[0];
+check('bell sits in the right cluster right after the search box',
+  /id="bar-right"[^>]*>\s*<div class="adm-search">[\s\S]*?<\/div>\s*<button type="button" class="adm-bell"/.test(html));
+check('bell is hidden until permitted and starts as a closed popup button',
+  /\shidden[\s>]/.test(bellTag) && bellTag.includes('aria-haspopup="dialog"') && bellTag.includes('aria-expanded="false"') && bellTag.includes('aria-controls="adm-notif-panel"'));
+check('bell keeps its translated label and takes its spoken count through aria-describedby',
+  bellTag.includes('data-i18n-aria="adm.notif"') && bellTag.includes('aria-describedby="adm-notif-count"') && html.includes('<span class="adm-notif-sr" id="adm-notif-count"></span>'));
+check('badge is a decorative hidden span inside the bell',
+  /<button type="button" class="adm-bell"[\s\S]*?<span class="adm-notif-badge" aria-hidden="true" hidden><\/span>[\s\S]*?<\/button>/.test(html));
 const aside = (html.match(/<aside class="adm-sidebar"[\s\S]*?<\/aside>/) || [''])[0];
 check('user card lives inside sidebar, after the nav', /<\/nav>\s*(<!--[\s\S]*?-->\s*)?<div class="adm-user" id="adm-user">/.test(aside));
 check('card is a button with aria-haspopup + aria-expanded',
@@ -62,7 +71,7 @@ check('touch target is not tied to screen width', !/@media \(max-width[^{]*\{[^@
 });
 
 // ---- Hành vi admin.js -------------------------------------------------------
-function setup(me, fbUser) {
+function setup(me, fbUser, extraWindow) {
   const doc = makeDoc(), g = id => doc.getElementById(id);
   const calls = [], timers = [], signOuts = [];
   const dashNav = El('button'), usersNav = El('button');
@@ -96,7 +105,7 @@ function setup(me, fbUser) {
   const fb = { auth: () => ({ signOut() { signOuts.push(1); } }) };
   const r = load('admin.js', { doc, deps: ['routes.js', 'utils-format.js', 'order-shipping.js', 'utils-i18n.js', 'order-payment.js'],
     globals: { setTimeout: fn => { timers.push(fn); return 0; }, clearTimeout() {}, fetch: async () => ({ json: async () => [] }), firebase: fb },
-    window: { firebase: fb, location: { href: 'admin.html', pathname: '/admin.html', search: '' },
+    window: Object.assign({}, extraWindow || {}, { firebase: fb, location: { href: 'admin.html', pathname: '/admin.html', search: '' },
       matchMedia: q => (q === '(max-width: 1023px)' ? mq : { matches: false, addEventListener() {} }),
       __i18n: { current: 'vi', t: key => 'VI:' + key }, AuthHelper: {
         onChange(fn) { auth = fn; },
@@ -111,7 +120,7 @@ function setup(me, fbUser) {
           else if (url.startsWith('/api/admin/blacklist?')) data = { orders: [], total: 0, total_pages: 0 };
           return Promise.resolve({ ok: true, status: 200, json: async () => data });
         }
-      } }
+      } })
   });
   return { doc, g, calls, timers, signOuts, navs, dashNav, usersNav, parts, h1, mq, win: r.win,
     login: () => auth(fbUser), logout: () => auth(null) };
@@ -261,4 +270,64 @@ function setup(me, fbUser) {
   const fbOnly = setup({ role: 'admin', display_name: '' }, { uid: 'admin3', displayName: 'Tên Firebase' });
   fbOnly.doc.fire('DOMContentLoaded'); fbOnly.login(); await wait(50);
   eq('empty DB name falls back to Firebase displayName', fbOnly.g('adm-user-name').textContent, 'Tên Firebase');
+
+  const connect = async (permissions, withModule) => {
+    const hooks = { inits: [], resets: 0 };
+    const stub = { init(options) { hooks.inits.push(options); }, reset() { hooks.resets++; } };
+    const n = setup({ role: 'staff', display_name: 'Staff', permissions }, { uid: 'staff-1' }, withModule === false ? {} : { BreezeAdminNotifications: stub });
+    const nav = (key, perm) => {
+      const b = El('button');
+      b.setAttribute('data-nav', key);
+      if (perm) b.setAttribute('data-perm', perm);
+      trackNav(n, b);
+      return b;
+    };
+    n.reviewsNav = nav('reviews', 'review:moderate');
+    n.feedbackNav = nav('feedback', 'support:reply');
+    n.auditNav = nav('auditlog', 'audit:read_admin|audit:read_customer');
+    n.usersNav.setAttribute('data-perm', 'user:read');
+    n.navs.push(n.reviewsNav, n.feedbackNav, n.auditNav);
+    n.doc._qsa['.adm-nav-item'] = n.navs;
+    n.doc.fire('DOMContentLoaded'); n.login(); await wait(50);
+    n.hooks = hooks;
+    n.inits = hooks.inits;
+    return n;
+  };
+  const trackNav = (n, b) => { b.focus = () => { n.doc.activeElement = b; }; return b; };
+
+  const both = await connect(['review:moderate', 'support:reply']);
+  eq('login hands the notification bell its connection points exactly once', [both.inits.length, ['can', 'canAny', 'open', 'closeMenus'].map(k => typeof both.inits[0][k])], [1, ['function', 'function', 'function', 'function']]);
+  check('the permission checks it receives follow /api/me',
+    both.inits[0].can('review:moderate') && both.inits[0].can('support:reply') && !both.inits[0].can('user:read') &&
+    both.inits[0].canAny('review:moderate|support:reply') && !both.inits[0].canAny('user:read|audit:read_admin'));
+  check('BreezeAdminNav is a frozen object with open only', Object.isFrozen(both.win.BreezeAdminNav) && Object.keys(both.win.BreezeAdminNav).join() === 'open');
+  eq('first permitted tab is open after login', both.g('view-reviews').style.display, 'block');
+  check('open() switches to a permitted tab and returns true',
+    both.win.BreezeAdminNav.open('feedback') === true && both.g('view-feedback').style.display === 'block' &&
+    both.g('view-reviews').style.display === 'none' && both.feedbackNav.classList.contains('active') && !both.reviewsNav.classList.contains('active'));
+  check('the bell can use the same open() it was handed', both.inits[0].open('reviews') === true && both.g('view-reviews').style.display === 'block');
+  check('a tab the account has no permission for stays closed and returns false',
+    both.win.BreezeAdminNav.open('users') === false && both.win.BreezeAdminNav.open('auditlog') === false &&
+    both.g('view-users').style.display === 'none' && both.g('view-auditlog').style.display === 'none' && both.reviewsNav.classList.contains('active'));
+  check('keys without a menu button or unknown keys are refused',
+    both.win.BreezeAdminNav.open('profile') === false && both.win.BreezeAdminNav.open('nope') === false &&
+    both.win.BreezeAdminNav.open() === false && both.win.BreezeAdminNav.open('') === false && both.g('view-reviews').style.display === 'block');
+  both.g('adm-user-btn').fire('click', { detail: 1 });
+  both.inits[0].closeMenus();
+  check('closeMenus closes the user menu without moving focus', both.g('adm-user-menu').hidden === true && both.g('adm-user-btn').getAttribute('aria-expanded') === 'false');
+  eq('nothing reset the bell while signed in', both.hooks.resets, 1);
+  both.logout();
+  check('leaving the panel resets the bell again and revokes every tab',
+    both.hooks.resets >= 2 && both.win.BreezeAdminNav.open('reviews') === false && both.win.BreezeAdminNav.open('feedback') === false);
+
+  const only = await connect(['review:moderate']);
+  check('with review:moderate alone the support tab is refused and the review tab works',
+    only.win.BreezeAdminNav.open('feedback') === false && only.g('view-feedback').style.display === 'none' &&
+    only.win.BreezeAdminNav.open('reviews') === true && only.g('view-reviews').style.display === 'block');
+  const audit = await connect(['review:moderate', 'audit:read_customer']);
+  check('a tab gated by several permissions opens with any one of them', audit.win.BreezeAdminNav.open('auditlog') === true && audit.g('view-auditlog').style.display === 'block');
+  const none = await connect([]);
+  eq('an account with no permissions gets the connection point but every tab is refused', [none.inits.length, none.win.BreezeAdminNav.open('reviews'), none.win.BreezeAdminNav.open('feedback')], [1, false, false]);
+  const plain = await connect(['review:moderate'], false);
+  check('admin.js works when the notification script is absent', plain.win.BreezeAdminNav.open('reviews') === true);
 })();

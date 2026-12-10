@@ -39,6 +39,7 @@ var showSearchBox = _v('showSearchBox', false);
 <% } else { -%>
             <a href="<%= R.href('search') %>" aria-label="Tìm kiếm"><i class="fa fa-search" aria-hidden="true"></i></a>
 <% } -%>
+            <button type="button" class="notif-bell" hidden aria-label="Thông báo" data-i18n-aria="notif.bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="notif-panel" aria-describedby="notif-bell-sr"><i class="fa fa-bell-o" aria-hidden="true"></i><span class="notif-badge" aria-hidden="true" hidden></span><span class="notif-sr" id="notif-bell-sr"></span></button>
             <a href="<%= R.href('login') %>" aria-label="Tài khoản"><i class="fa fa-user" aria-hidden="true"></i></a>
         </div>
     </div>
@@ -64,6 +65,7 @@ var showSearchBox = _v('showSearchBox', false);
             </form>
         </div>
 
+        <button type="button" class="notif-bell" hidden aria-label="Thông báo" data-i18n-aria="notif.bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="notif-panel" aria-describedby="notif-bell-sr"><i class="fa fa-bell-o" aria-hidden="true"></i><span class="notif-badge" aria-hidden="true" hidden></span><span class="notif-sr" id="notif-bell-sr"></span></button>
         <a href="<%= R.href('login') %>" class="account-icon-btn" aria-label="Tài khoản"><i class="fa fa-user" aria-hidden="true"></i></a>
 
     </header>

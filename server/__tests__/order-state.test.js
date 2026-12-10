@@ -5,6 +5,9 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const { EventEmitter } = require('node:events');
+const notify = require('./helpers/fake-notifications');
+const { hub } = require('../lib/notification-events');
 const {
   ORDER_TRANSITIONS, CANONICAL_STATUSES, ALL_STATUSES, nextStatuses,
   canTransition, isTargetStatus, canCustomerCancel,
@@ -48,7 +51,7 @@ test('customer cancel is limited to pending and confirmed', () => {
   }
 });
 
-let state;
+let state, published, unsubscribe;
 let held = false;
 const waiters = [];
 async function acquire() {
@@ -56,12 +59,13 @@ async function acquire() {
   held = true;
   return () => { held = false; const next = waiters.shift(); if (next) next(); };
 }
-class Transaction {
+class Transaction extends EventEmitter {
   async begin() { this.active = true; }
-  async commit() { this.active = false; if (this.release) this.release(); }
-  async rollback() { this.active = false; if (this.stockBefore !== undefined) state.stock = this.stockBefore;
+  async commit() { this.active = false; if (this.notifyLength !== undefined) state.committed++; if (this.release) this.release(); this.emit('commit'); }
+  async rollback() { this.active = false; if (this.notifyLength !== undefined) state.notifications.length = this.notifyLength;
+    if (this.stockBefore !== undefined) state.stock = this.stockBefore;
     if (this.variantStockBefore !== undefined) state.variantStock = this.variantStockBefore;
-    if (this.release) this.release(); }
+    if (this.release) this.release(); this.emit('rollback'); }
 }
 class Request {
   constructor(tx) { this.tx = tx; this.params = {}; }
@@ -70,12 +74,16 @@ class Request {
     const q = query.replace(/\s+/g, ' ').trim();
     const p = this.params;
     state.queries.push({ q, p });
+    if (q.includes('dbo.notifications') && state.failNotify) throw new Error('thông báo giả lỗi');
+    const notified = notify.handle(q, p, { rows: state.notifications });
+    if (notified) return notified;
     if (q.startsWith('SELECT id FROM dbo.users WITH')) return { recordset: [{ id: 1 }] };
     if (q.startsWith('MERGE dbo.users')) return { recordset: [{ ...state.user }] };
     if (q.startsWith('SELECT status, shipping_version, shipping_status FROM dbo.orders') || q.startsWith('SELECT id, user_id, status FROM dbo.orders')) {
       assert.match(q, /WITH \(UPDLOCK, HOLDLOCK\) WHERE id = @id/);
       assert.ok(this.tx.active);
       this.tx.release = await acquire();
+      this.tx.notifyLength = state.notifications.length;
       if (state.failSql) throw Object.assign(new Error('private SQL detail'), { code: 'EQUERY' });
       assert.equal(p.id, 7);
       const status = state.status;
@@ -141,14 +149,16 @@ app.use(express.json());
 app.use('/api/admin', require('../routes/admin'));
 let server, base;
 before(async () => {
+  unsubscribe = hub.subscribe((notice) => published.push(notice));
   server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port;
 });
-after(async () => { await new Promise((resolve) => server.close(resolve)); });
+after(async () => { unsubscribe(); await new Promise((resolve) => server.close(resolve)); });
 beforeEach(() => {
   state = { status: 'pending', stock: 3, variantStock: 3, orderExists: true,
-    user: { id: 1, firebase_uid: 'test-admin', role: 'admin' }, queries: [], commits: [] };
+    user: { id: 1, firebase_uid: 'test-admin', role: 'admin' }, queries: [], commits: [], committed: 0, notifications: [] };
+  published = [];
 });
 async function change(to, body = { status: to }, token = 'test-token') {
   const r = await fetch(base + '/api/admin/orders/7/status', {
@@ -168,6 +178,8 @@ for (const [from, to] of transitions) {
     assert.deepEqual(state.commits, [{ from, to }]);
     assert.equal(!!state.blacklisted, false);
     assert.equal(state.stock, to === 'cancelled' ? 5 : 3);
+    assert.deepEqual(notify.summarize(state.notifications), [{ userId: 1, type: 'order_status', refId: '7', data: { orderCode: '7', status: to } }]);
+    assert.deepEqual(published, [{ userId: 1 }]);
   });
 }
 for (const [from, to] of rejected) {
@@ -179,6 +191,8 @@ for (const [from, to] of rejected) {
     assert.deepEqual(state.commits, []);
     assert.ok(!state.blacklisted);
     assert.doesNotMatch(JSON.stringify(r.body), /SQL|stack|EQUERY/);
+    assert.deepEqual(state.notifications, []);
+    assert.deepEqual(published, []);
   });
 }
 for (const value of ['abc', 'paid', 'shipped', null, {}, [], 'completedd']) {
@@ -212,7 +226,19 @@ test('two concurrent requests from confirmed commit only one transition', async 
   const replies = await Promise.all([change('processing'), change('cancelled')]);
   assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
   assert.equal(state.commits.length, 1);
+  assert.equal(state.notifications.length, 1);
+  assert.equal(state.notifications[0].data.status, state.commits[0].to);
   assert.equal(state.status, state.commits[0].to);
+});
+test('notification failure returns generic 500, commits nothing and publishes nothing', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  state.failNotify = true;
+  const r = await change('confirmed');
+  assert.equal(r.status, 500);
+  assert.equal(state.committed, 0);
+  assert.deepEqual(state.notifications, []);
+  assert.deepEqual(published, []);
+  assert.doesNotMatch(JSON.stringify(r.body), /thông báo giả lỗi|stack/);
 });
 test('conditional UPDATE affecting no rows returns 409', async () => {
   state.status = 'confirmed';

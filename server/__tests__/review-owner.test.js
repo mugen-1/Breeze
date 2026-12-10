@@ -2,12 +2,13 @@
 const {test,before,after,beforeEach}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const express=require('express'),realSql=require('mssql'),sharp=require('sharp');
-let state,server,base,directory,png;
+const {EventEmitter}=require('node:events'),notify=require('./helpers/fake-notifications'),{hub}=require('../lib/notification-events');
+let state,server,base,directory,png,published,unsubscribe;
 const result=recordset=>({recordset,recordsets:[recordset]});
-class Transaction{
-  async begin(){this.rows=structuredClone(state.rows);this.images=structuredClone(state.images);}
-  async commit(){if(this.dirty&&state.failCommit)throw Error('PRIVATE commit');state.rows=this.rows;state.images=this.images;}
-  async rollback(){state.rollbacks++;}
+class Transaction extends EventEmitter{
+  async begin(){this.rows=structuredClone(state.rows);this.images=structuredClone(state.images);this.notifications=structuredClone(state.notifications);}
+  async commit(){if(this.dirty&&state.failCommit)throw Error('PRIVATE commit');state.rows=this.rows;state.images=this.images;state.notifications=this.notifications;this.emit('commit');}
+  async rollback(){state.rollbacks++;this.emit('rollback');}
 }
 class Request{
   constructor(tx){this.tx=tx;this.params={};}
@@ -22,6 +23,9 @@ class Request{
     if(q.startsWith('SELECT id,product_id'))return result(rows.filter(r=>r.id===p.rid&&r.user_id===p.uid&&r.product_id===p.pid));
     if(q.startsWith('SELECT id,image_path'))return result(images.filter(i=>i.review_id===p.rid).sort((a,b)=>a.sort_order-b.sort_order));
     if(q.startsWith('WITH purchased')){assert.match(q,/o.user_id = @uid AND o.status = 'completed' AND oi.product_id = @pid/);return result(state.purchases.filter(i=>i.user_id===p.uid&&i.product_id===p.pid&&i.status==='completed'));}
+    if(q.includes('dbo.notifications')&&state.failNotify)throw Error('PRIVATE notification');
+    const notified=this.tx&&notify.handle(q,p,{rows:this.tx.notifications});
+    if(notified)return notified;
     this.tx.dirty=true;
     if(q.startsWith('UPDATE dbo.reviews SET')){
       assert.doesNotMatch(q,/SET[^]*is_hidden=|created_at=/);const row=rows.find(r=>r.id===p.rid&&r.user_id===p.uid);
@@ -40,12 +44,14 @@ require.cache[require.resolve('../firebase')]={exports:{getAuth:()=>({async veri
 const security=require('../middleware/security');require.cache[require.resolve('../middleware/security')].exports={...security,buildUserActionLimiter:()=>((req,res,next)=>next())};
 const media=require('../lib/review-media');media.storage={save:buffer=>media.createStorage(directory).save(buffer),remove:urls=>media.createStorage(directory).remove(urls)};
 const app=express();app.use(express.json());app.use('/api/products',require('../routes/products'));
-before(async()=>{directory=await fs.mkdtemp(path.join(os.tmpdir(),'breeze-review-owner-test-'));png=await sharp({create:{width:3,height:2,channels:3,background:'#123456'}}).png().toBuffer();server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port;});
-after(async()=>{await new Promise(r=>server.close(r));await fs.rm(directory,{recursive:true,force:true});});
+before(async()=>{unsubscribe=hub.subscribe(notice=>published.push(notice));directory=await fs.mkdtemp(path.join(os.tmpdir(),'breeze-review-owner-test-'));png=await sharp({create:{width:3,height:2,channels:3,background:'#123456'}}).png().toBuffer();server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port;});
+after(async()=>{unsubscribe();await new Promise(r=>server.close(r));await fs.rm(directory,{recursive:true,force:true});});
 beforeEach(async()=>{
   for(const name of await fs.readdir(directory))await fs.unlink(path.join(directory,name));
   const row={id:91,user_id:1,product_id:7,variant_id:71,order_item_id:11,size_snapshot:'M',color_snapshot:'Đen lúc mua',rating:4,comment:'Ban đầu',is_hidden:false,created_at:new Date('2020-01-01T00:00:00Z'),updated_at:new Date('2020-01-01T00:00:00Z')};
-  state={rows:[row,{...row,id:92,user_id:2}],images:[],imageId:100,queries:[],rollbacks:0,purchases:[{user_id:1,product_id:7,status:'completed',variant_id:71,order_item_id:11,size_snapshot:'XL mới',color_snapshot:'Tên màu mới'},
+  published=[];
+  const notice=(id,user,type,ref)=>({id:String(id),user_id:user,type,ref_id:String(ref),data:{}});
+  state={notifications:[notice(1,5,'review_new',91),notice(2,6,'review_new',91),notice(3,5,'review_new',92),notice(4,6,'review_new',92),notice(5,1,'order_status',91)],rows:[row,{...row,id:92,user_id:2}],images:[],imageId:100,queries:[],rollbacks:0,purchases:[{user_id:1,product_id:7,status:'completed',variant_id:71,order_item_id:11,size_snapshot:'XL mới',color_snapshot:'Tên màu mới'},
     {user_id:1,product_id:7,status:'completed',variant_id:72,order_item_id:12,size_snapshot:'L',color_snapshot:'Trắng'}]};
   for(let i=0;i<4;i++)state.images.push({id:10+i,review_id:91,image_path:await media.storage.save(png),sort_order:i});
   state.images.push({id:20,review_id:92,image_path:await media.storage.save(png),sort_order:0});
@@ -86,3 +92,32 @@ for(const fault of ['failMetadata','failCommit'])test(fault+' rolls back changes
 test('owner delete removes row, cascade image metadata and its files only',async()=>{const other=state.images.find(i=>i.review_id===92).image_path;assert.equal((await call('DELETE')).status,200);assert.deepEqual(state.rows.map(r=>r.id),[92]);assert.deepEqual(state.images.map(i=>i.review_id),[92]);assert.deepEqual(await fs.readdir(directory),[path.basename(other)]);assert.equal((await call('GET')).body.review,null);});
 test('delete rollback never removes physical images',async t=>{t.mock.method(console,'error',()=>{});state.failDelete=true;assert.equal((await call('DELETE')).status,500);assert.equal(state.rows.length,2);assert.equal((await fs.readdir(directory)).length,5);});
 test('physical cleanup failure is logged safely after DB commit',async t=>{const logs=[];t.mock.method(console,'error',(...args)=>logs.push(args.join(' ')));t.mock.method(fs,'unlink',async()=>{throw Object.assign(Error('PRIVATE PATH'),{code:'EACCES'});});assert.equal((await call('DELETE')).status,200);assert.deepEqual(state.rows.map(r=>r.id),[92]);assert.equal(state.images.length,1);assert.ok(logs.length>0);assert.ok(logs.every(log=>log.includes('EACCES')&&!log.includes('PRIVATE')));});
+
+const remaining=()=>state.notifications.map(row=>row.id);
+test('owner delete removes only the review_new notifications of that review and publishes to their recipients',async()=>{
+  assert.equal((await call('DELETE')).status,200);
+  assert.deepEqual(remaining(),['3','4','5']);
+  assert.deepEqual(published.map(notice=>notice.userId).sort(),[5,6]);
+});
+test('owner delete keeps other reviews and other types sharing the same ref id',async()=>{
+  assert.equal((await call('DELETE',undefined,{token:'other',id:92})).status,200);
+  assert.deepEqual(remaining(),['1','2','5']);
+});
+test('notification failure on owner delete rolls back the review and keeps its files',async t=>{
+  t.mock.method(console,'error',()=>{});
+  state.failNotify=true;
+  assert.equal((await call('DELETE')).status,500);
+  assert.equal(state.rows.length,2);
+  assert.deepEqual(remaining(),['1','2','3','4','5']);
+  assert.deepEqual(published,[]);
+  assert.equal((await fs.readdir(directory)).length,5);
+});
+test('editing a review neither creates nor removes notifications',async()=>{
+  const before=structuredClone(state.notifications);
+  assert.equal((await call()).status,200);
+  assert.deepEqual(state.notifications,before);
+  assert.deepEqual(published,[]);
+  assert.equal((await call('PATCH',{rating:2,variant_id:71,remove_image_ids:[10]},{files:[{}]})).status,200);
+  assert.deepEqual(state.notifications,before);
+  assert.deepEqual(published,[]);
+});

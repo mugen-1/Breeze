@@ -14,6 +14,7 @@ const {parseReviewQuery,getPublicReviews}=require('../lib/review-list');
 const {getOwnerReview,validateUpdate,changeOwnerReview}=require('../lib/review-owner');
 const { audit } = require('../lib/audit');
 const { reviewCreate, reviewUpdate, reviewDelete } = require('../lib/user-review-audit');
+const { notifyReviewCreated, removeReviewNotifications } = require('../lib/notification-sources');
 const upload = multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_IMAGE_BYTES,files:5,fields:3,fieldSize:8192,parts:9}}).array('images',5);
 const editUpload = multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_IMAGE_BYTES,files:5,fields:4,fieldSize:8192,parts:10}}).array('images',5);
 const limiter = buildUserActionLimiter({windowMs:15*60*1000,limit:10});
@@ -54,7 +55,10 @@ router.delete('/:reviewId',verifyFirebaseToken,ownerIds,limiter,async(req,res)=>
   res.set('Cache-Control','no-store');
   try{
     await changeOwnerReview(await getPool(),{userId:req.user.id,productId:req.reviewProductId,reviewId:req.reviewId,storage,removeReview:true,
-      onCommitting:(tx,result,ctx)=>audit(tx,req,{action:'REVIEW_DELETE',entityType:'review',entityId:req.reviewId,before:reviewDelete(ctx),after:null})});
+      onCommitting:async(tx,result,ctx)=>{
+        await audit(tx,req,{action:'REVIEW_DELETE',entityType:'review',entityId:req.reviewId,before:reviewDelete(ctx),after:null});
+        await removeReviewNotifications(tx,req.reviewId);
+      }});
     res.json({status:'success'});
   }catch(error){errorResponse(res,error);}
 });
@@ -92,7 +96,10 @@ router.post('/',verifyFirebaseToken,(req,res,next)=>{
     const images = await readImages(mode, req.files || []);
     // Audit REVIEW_CREATE cùng tx qua hook; lỗi -> rollback + xoá file vừa lưu (createReview đã xử lý).
     const review = await createReview(await getPool(),{userId:req.user.id,productId:req.reviewProductId,data,images,storage,mode,
-      onCommitting:(tx,result)=>audit(tx,req,{action:'REVIEW_CREATE',entityType:'review',entityId:result.id,...reviewCreate(result)})});
+      onCommitting:async(tx,result)=>{
+        await audit(tx,req,{action:'REVIEW_CREATE',entityType:'review',entityId:result.id,...reviewCreate(result)});
+        await notifyReviewCreated(tx,{reviewId:result.id,productId:result.productId,rating:result.rating});
+      }});
     res.status(201).json(review);
   } catch (error) { errorResponse(res,error); }
 });

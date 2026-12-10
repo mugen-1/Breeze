@@ -24,6 +24,7 @@
     <link rel="stylesheet" href="css/admin-receipts.css">
     <link rel="stylesheet" href="css/admin-flash-sales.css">
     <link rel="stylesheet" href="css/order-payment.css">
+    <link rel="stylesheet" href="css/admin-notifications.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 </head>
@@ -47,8 +48,11 @@
                      tuỳ nền tảng). aria-hidden: chỉ là nhãn trang trí, ô input đã có aria-label. -->
                 <kbd class="adm-kbd" id="search-kbd" aria-hidden="true"></kbd>
             </div>
-            <button type="button" class="adm-bell" aria-label="Thông báo" data-i18n-aria="adm.notif">
+            <button type="button" class="adm-bell" hidden aria-label="Thông báo" data-i18n-aria="adm.notif"
+                    aria-haspopup="dialog" aria-expanded="false" aria-controls="adm-notif-panel" aria-describedby="adm-notif-count">
                 <i class="fa fa-bell-o" aria-hidden="true"></i>
+                <span class="adm-notif-badge" aria-hidden="true" hidden></span>
+                <span class="adm-notif-sr" id="adm-notif-count"></span>
             </button>
         </div>
     </header>
@@ -1347,6 +1351,7 @@
     <script src="js/support-api.js"></script>
     <script src="js/support-session.js"></script>
     <script src="js/admin-support.js"></script>
+    <script src="js/admin-notifications.js"></script>
     <script src="js/admin-audit.js"></script>
     <script src="js/admin-suppliers.js"></script>
     <script src="js/admin-receipts.js"></script>

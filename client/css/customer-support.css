@@ -46,6 +46,34 @@ body.home .breeze-support .breeze-support-launcher {
 }
 body.home .breeze-support .breeze-support-launcher:focus-visible { outline-color: var(--c-home-cta-bg); }
 .breeze-support-launcher .fa { font-size: 19px; }
+.breeze-support .breeze-support-launcher { position: relative; }
+.breeze-support .breeze-support-launcher.has-unread { font-weight: 700; }
+.breeze-support-badge {
+    --support-badge-bg: var(--c-danger);
+    --support-badge-ink: var(--c-on-accent);
+    --support-badge-ring: var(--c-bg);
+    position: absolute;
+    top: -9px;
+    left: -9px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--support-badge-bg);
+    color: var(--support-badge-ink);
+    box-shadow: 0 0 0 2px var(--support-badge-ring);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 20px;
+    text-align: center;
+    pointer-events: none;
+}
+body.home .breeze-support-badge {
+    --support-badge-bg: var(--c-flash-sale);
+    --support-badge-ink: var(--c-home-bg);
+    --support-badge-ring: var(--c-home-bg);
+}
 .breeze-support-panel {
     order: -1;
     display: flex;

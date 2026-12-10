@@ -67,6 +67,28 @@ test('shared read changes notify Admin only, without waking customer or guest st
   assert.equal(customer.res.frames.length, 1); assert.equal(guest.res.frames.length, 1);
   assert.deepEqual(admin.res.frames.slice(-1), ['event: change\ndata: {}\n\n']);
 });
+test('customer-audience hints reach only the owning customer and never the Admin inbox', async t => {
+  const owner = fixture(t), other = fixture(t), admin = fixture(t);
+  other.state.scope = { kind: 'customer', userId: 2, conversationId: '20' };
+  admin.state.scope = { kind: 'admin', userId: 9 };
+  await owner.stream.open(request(), owner.res, principal);
+  await other.stream.open(request(), other.res, { kind: 'customer', userId: 2, firebaseUid: 'fixture' });
+  await admin.stream.open(request(), admin.res, { kind: 'admin', userId: 9 });
+  for (const f of [owner, other, admin]) f.hub.publish({ audience: 'customer', conversationId: '10', customerId: 1 });
+  await wait(5);
+  assert.deepEqual(owner.res.frames.slice(-1), ['event: change\ndata: {}\n\n']);
+  assert.equal(other.res.frames.length, 1);
+  assert.equal(admin.res.frames.length, 1);
+  assert.equal(admin.state.checks, 1);
+});
+test('Admin audience hints still reach only Admin after the customer audience rule', async t => {
+  const owner = fixture(t), admin = fixture(t); admin.state.scope = { kind: 'admin', userId: 9 };
+  await owner.stream.open(request(), owner.res, principal); await admin.stream.open(request(), admin.res, { kind: 'admin', userId: 9 });
+  for (const f of [owner, admin]) f.hub.publish({ audience: 'admin', conversationId: '10', customerId: 1 });
+  await wait(5);
+  assert.equal(owner.res.frames.length, 1);
+  assert.deepEqual(admin.res.frames.slice(-1), ['event: change\ndata: {}\n\n']);
+});
 test('merge invalidation scopes reset IDs to Admin and resets only own customer history', async t => {
   const customer = fixture(t), admin = fixture(t); admin.state.scope = { kind: 'admin', userId: 9 };
   await customer.stream.open(request(), customer.res, principal); await admin.stream.open(request(), admin.res, { kind: 'admin', userId: 9 });

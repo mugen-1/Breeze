@@ -7,8 +7,11 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const { EventEmitter } = require('node:events');
+const notify = require('./helpers/fake-notifications');
+const { hub } = require('../lib/notification-events');
 
-let db, actor, failStage, events, queries, held, waiters;
+let db, actor, failStage, events, queries, held, waiters, published, unsubscribe;
 const clone = x => structuredClone(x);
 const result = (recordset = [], affected = recordset.length) => ({ recordset, rowsAffected: [affected] });
 function reset(status = 'pending', items = [{ product_id: 5, quantity: 2 }]) {
@@ -16,19 +19,22 @@ function reset(status = 'pending', items = [{ product_id: 5, quantity: 2 }]) {
     items: clone(items).map(x => ({ ...x, variant_id: x.variant_id ?? x.product_id * 10 })),
     products: [{ id: 5, stock: 3, is_active: false }, { id: 6, stock: 10, is_active: true }],
     variants: [{ id: 50, product_id: 5, stock: 3 }, { id: 60, product_id: 6, stock: 10 }],
-    blacklisted: false, movements: [], payments: [] };
+    blacklisted: false, movements: [], payments: [], notifications: [] };
   actor = { id: 1, role: 'customer' };
-  failStage = null; events = []; queries = []; held = false; waiters = [];
+  failStage = null; events = []; queries = []; held = false; waiters = []; published = [];
 }
 async function lock() {
   if (held) await new Promise(resolve => waiters.push(resolve));
   held = true;
   return () => { held = false; const next = waiters.shift(); if (next) next(); };
 }
-class Transaction {
+class Transaction extends EventEmitter {
   async begin() { events.push('begin'); }
-  async commit() { db = this.data; events.push('commit'); this.release(); }
-  async rollback() { events.push('rollback'); if (this.release) this.release(); }
+  async commit() {
+    if (failStage === 'commit') throw new Error('injected commit failure');
+    db = this.data; events.push('commit'); this.release(); this.emit('commit');
+  }
+  async rollback() { events.push('rollback'); if (this.release) this.release(); this.emit('rollback'); }
 }
 class Request {
   constructor(tx) { this.tx = tx; this.params = {}; }
@@ -93,6 +99,9 @@ class Request {
       return result([clone(data.order)]);
     }
     if (q.startsWith('INSERT INTO dbo.audit_logs')) return { recordset: [{ id: '1' }] };
+    if (q.includes('dbo.notifications') && failStage === 'notification') throw new Error('injected notification failure');
+    const handled = notify.handle(q, p, { rows: data.notifications });
+    if (handled) return handled;
     // Job thống kê theo ngày (lib/stats-snapshot.js enqueueStatsDay): ghi lại để test kiểm, trả id giả.
     if (q.includes('INSERT INTO dbo.jobs')) { statsJobs.push({ inTx: !!this.tx, type: p.type, payload: JSON.parse(p.payload), dedupe: p.dedupe }); return { recordset: [{ id: statsJobs.length }], recordsets: [[{ id: statsJobs.length }]], rowsAffected: [1] }; }
     throw new Error('Unexpected SQL: ' + q);
@@ -110,11 +119,12 @@ app.use('/api/orders', require('../routes/orders'));
 app.use('/api/admin', require('../routes/admin'));
 let server, base;
 before(async () => {
+  unsubscribe = hub.subscribe(notice => published.push(notice));
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port;
 });
-after(async () => { await new Promise(resolve => server.close(resolve)); });
+after(async () => { unsubscribe(); await new Promise(resolve => server.close(resolve)); });
 beforeEach(() => reset());
 async function call(path = '/api/orders/7/cancel', body = { reason: 'wrong_item' }, method = 'POST') {
   const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' },
@@ -241,3 +251,51 @@ test('payment cancellation SQL failure rolls back restored stock, ledger and ord
   const before = clone(db); failStage = 'payment';
   assert.equal((await call()).status, 500); assert.deepEqual(db, before);
 });
+
+test('admin cancel writes exactly one order_status notification for the owner and publishes it after commit', async () => {
+  db.order.user_id = 9; actor.role = 'admin'; actor.id = 1;
+  const reply = await call('/api/admin/orders/7/status', { status: 'cancelled' }, 'PUT');
+  assert.equal(reply.status, 200);
+  assert.deepEqual(notify.summarize(db.notifications), [{ userId: 9, type: 'order_status', refId: '7',
+    data: { orderCode: '7', status: 'cancelled' } }]);
+  assert.deepEqual(published, [{ userId: 9 }]);
+  assert.deepEqual(events, ['begin', 'commit']);
+});
+test('admin cancel uses the order code when the order has one', async () => {
+  db.order.user_id = 9; db.order.order_code = 1042; actor.role = 'admin';
+  assert.equal((await call('/api/admin/orders/7/status', { status: 'cancelled' }, 'PUT')).status, 200);
+  assert.deepEqual(notify.summarize(db.notifications).map(row => row.data), [{ orderCode: '1042', status: 'cancelled' }]);
+});
+test('admin cancel of a legacy paid order still produces one notification', async () => {
+  reset('paid'); db.order.user_id = 9; actor.role = 'admin';
+  assert.equal((await call('/api/admin/orders/7/status', { status: 'cancelled' }, 'PUT')).status, 200);
+  assert.equal(db.notifications.length, 1);
+  assert.equal(published.length, 1);
+});
+test('customer self-cancel never creates a notification and publishes nothing', async () => {
+  for (const status of ['pending', 'confirmed']) {
+    reset(status);
+    assert.equal((await call()).status, 200);
+    assert.deepEqual(db.notifications, []);
+    assert.deepEqual(published, []);
+    assert.ok(!queries.some(x => x.q.includes('dbo.notifications')));
+  }
+});
+test('admin cancel of an order without an owner succeeds and creates no notification', async () => {
+  db.order.user_id = null; actor.role = 'admin';
+  assert.equal((await call('/api/admin/orders/7/status', { status: 'cancelled' }, 'PUT')).status, 200);
+  assert.deepEqual(db.notifications, []);
+  assert.deepEqual(published, []);
+  assert.equal(db.order.status, 'cancelled');
+});
+for (const stage of ['notification', 'commit']) {
+  test('admin cancel: ' + stage + ' failure rolls everything back, leaves no notification and publishes nothing', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    db.order.user_id = 9; actor.role = 'admin'; failStage = stage;
+    const before = clone(db);
+    assert.equal((await call('/api/admin/orders/7/status', { status: 'cancelled' }, 'PUT')).status, 500);
+    assert.deepEqual(db, before);
+    assert.deepEqual(published, []);
+    assert.equal(events.at(-1), 'rollback');
+  });
+}

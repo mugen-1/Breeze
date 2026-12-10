@@ -2432,6 +2432,127 @@
         }
     });
 
+    reg({
+    "vi": {
+        "notif.bell": "Thông báo",
+        "notif.title": "Thông báo",
+        "notif.panelAria": "Danh sách thông báo",
+        "notif.unreadCount": "{n} thông báo chưa đọc",
+        "notif.supportBadgeAria": "{n} tin nhắn chưa đọc",
+        "notif.readAll": "Đánh dấu tất cả đã đọc",
+        "notif.loading": "Đang tải…",
+        "notif.empty": "Bạn chưa có thông báo nào.",
+        "notif.error": "Không tải được thông báo.",
+        "notif.retry": "Thử lại",
+        "notif.more": "Tải thêm",
+        "notif.supportUnread": "Tin nhắn CSKH chưa đọc ({n})",
+        "notif.unreadItem": "Chưa đọc",
+        "notif.justNow": "vừa xong",
+        "notif.minAgo": "{n} phút trước",
+        "notif.hourAgo": "{n} giờ trước",
+        "notif.dayAgo": "{n} ngày trước",
+        "notif.order.confirmed": "Đơn hàng #{code} đã được xác nhận",
+        "notif.order.processing": "Đơn hàng #{code} đang được xử lý",
+        "notif.order.shipping": "Đơn hàng #{code} đang được giao",
+        "notif.order.shipped": "Đơn hàng #{code} đang được giao",
+        "notif.order.completed": "Đơn hàng #{code} đã hoàn tất",
+        "notif.order.cancelled": "Đơn hàng #{code} đã bị huỷ",
+        "notif.order.paid": "Đơn hàng #{code} đã được thanh toán",
+        "notif.order.generic": "Đơn hàng #{code} vừa được cập nhật",
+        "notif.ship.picked_up": "Đơn hàng #{code} đã được lấy hàng",
+        "notif.ship.in_transit": "Đơn hàng #{code} đang trên đường vận chuyển",
+        "notif.ship.out_for_delivery": "Đơn hàng #{code} đang được giao đến bạn",
+        "notif.ship.delivered": "Đơn hàng #{code} đã được giao thành công",
+        "notif.ship.cancelled": "Việc giao đơn hàng #{code} đã bị huỷ"
+    },
+    "en": {
+        "notif.bell": "Notifications",
+        "notif.title": "Notifications",
+        "notif.panelAria": "Notification list",
+        "notif.unreadCount": "{n} unread notifications",
+        "notif.supportBadgeAria": "{n} unread messages",
+        "notif.readAll": "Mark all as read",
+        "notif.loading": "Loading…",
+        "notif.empty": "You have no notifications yet.",
+        "notif.error": "Could not load notifications.",
+        "notif.retry": "Try again",
+        "notif.more": "Load more",
+        "notif.supportUnread": "Unread support messages ({n})",
+        "notif.unreadItem": "Unread",
+        "notif.justNow": "just now",
+        "notif.minAgo": "{n} min ago",
+        "notif.hourAgo": "{n} h ago",
+        "notif.dayAgo": "{n} d ago",
+        "notif.order.confirmed": "Order #{code} has been confirmed",
+        "notif.order.processing": "Order #{code} is being processed",
+        "notif.order.shipping": "Order #{code} is on its way",
+        "notif.order.shipped": "Order #{code} is on its way",
+        "notif.order.completed": "Order #{code} has been completed",
+        "notif.order.cancelled": "Order #{code} has been cancelled",
+        "notif.order.paid": "Order #{code} has been paid",
+        "notif.order.generic": "Order #{code} was just updated",
+        "notif.ship.picked_up": "Order #{code} has been picked up",
+        "notif.ship.in_transit": "Order #{code} is in transit",
+        "notif.ship.out_for_delivery": "Order #{code} is out for delivery",
+        "notif.ship.delivered": "Order #{code} has been delivered",
+        "notif.ship.cancelled": "Delivery of order #{code} has been cancelled"
+    }
+});
+
+reg({
+    "vi": {
+        "admNotif.title": "Thông báo",
+        "admNotif.panelAria": "Danh sách thông báo quản trị",
+        "admNotif.unreadCount": "{n} thông báo chưa đọc",
+        "admNotif.readAll": "Đánh dấu tất cả đã đọc",
+        "admNotif.loading": "Đang tải…",
+        "admNotif.empty": "Chưa có thông báo nào.",
+        "admNotif.error": "Không tải được thông báo.",
+        "admNotif.retry": "Thử lại",
+        "admNotif.more": "Tải thêm",
+        "admNotif.supportUnread": "Tin nhắn CSKH chưa đọc ({n})",
+        "admNotif.unreadItem": "Chưa đọc",
+        "admNotif.justNow": "vừa xong",
+        "admNotif.minAgo": "{n} phút trước",
+        "admNotif.hourAgo": "{n} giờ trước",
+        "admNotif.dayAgo": "{n} ngày trước",
+        "admNotif.review": "Đánh giá mới {rating} sao cho {name}",
+        "admNotif.reviewNoProduct": "Đánh giá mới {rating} sao cho một sản phẩm",
+        "admNotif.reviewGeneric": "Có một đánh giá mới"
+    },
+    "en": {
+        "admNotif.title": "Notifications",
+        "admNotif.panelAria": "Admin notification list",
+        "admNotif.unreadCount": "{n} unread notifications",
+        "admNotif.readAll": "Mark all as read",
+        "admNotif.loading": "Loading…",
+        "admNotif.empty": "No notifications yet.",
+        "admNotif.error": "Could not load notifications.",
+        "admNotif.retry": "Try again",
+        "admNotif.more": "Load more",
+        "admNotif.supportUnread": "Unread support messages ({n})",
+        "admNotif.unreadItem": "Unread",
+        "admNotif.justNow": "just now",
+        "admNotif.minAgo": "{n} min ago",
+        "admNotif.hourAgo": "{n} h ago",
+        "admNotif.dayAgo": "{n} d ago",
+        "admNotif.review": "New {rating}-star review for {name}",
+        "admNotif.reviewNoProduct": "New {rating}-star review for a product",
+        "admNotif.reviewGeneric": "There is a new review"
+    }
+});
+
+reg({
+    "vi": {
+        "ordTarget.missing": "Không tìm thấy đơn hàng này",
+        "ordTarget.dismiss": "Đóng thông báo"
+    },
+    "en": {
+        "ordTarget.missing": "This order could not be found",
+        "ordTarget.dismiss": "Dismiss message"
+    }
+});
+
     window.__i18n = {
         current: DEFAULT,
         T: T,                       // giữ nguyên cho filter.js / cart.js / orders.html

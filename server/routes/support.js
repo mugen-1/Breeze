@@ -82,6 +82,21 @@ router.get('/conversation/messages', handle(async (req, res) => {
   const options = support.historyInput(req.query), who = principal(req);
   res.json(await support.history(await getPool(), who, null, options) || { conversation: null, messages: [], nextBefore: null });
 }));
+function customerOnly(req) {
+  if (!req.supportPrincipal) throw new support.SupportError(401, 'SUPPORT_AUTH_REQUIRED', 'Vui lòng đăng nhập để tiếp tục');
+  if (req.supportPrincipal.kind !== 'customer') throw new support.SupportError(403, 'SUPPORT_CUSTOMER_ONLY', 'Admin sử dụng hộp thư quản trị');
+  return req.supportPrincipal;
+}
+router.post('/read', jsonMutation, buildUserActionLimiter({ limit: 120 }), handle(async (req, res) => {
+  const who = customerOnly(req), data = support.customerReadInput(req.body);
+  if (Object.keys(req.query).length) throw new support.SupportError(400, 'SUPPORT_INVALID_INPUT', 'Dữ liệu chat không hợp lệ');
+  res.json(await support.markCustomerRead(await getPool(), who, data.messageId));
+}));
+router.get('/unread', handle(async (req, res) => {
+  const who = customerOnly(req);
+  if (Object.keys(req.query).length) throw new support.SupportError(400, 'SUPPORT_INVALID_INPUT', 'Dữ liệu chat không hợp lệ');
+  res.json({ unread: await support.customerUnread(await getPool(), who.userId) });
+}));
 router.post('/messages', jsonMutation, sendLimiter, handle(async (req, res) => {
   const data = support.messageInput(req.body), who = principal(req);
   const result = await support.send(await getPool(), who, null, data);

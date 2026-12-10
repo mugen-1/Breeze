@@ -7,7 +7,10 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
-let db, queries, failPayment, held = false, waiters = [];
+const { EventEmitter } = require('node:events');
+const notify = require('./helpers/fake-notifications');
+const { hub } = require('../lib/notification-events');
+let db, queries, failPayment, held = false, waiters = [], published, unsubscribe;
 const clone = x => structuredClone(x);
 const result = (recordset = [], affected = recordset.length) => ({ recordset, rowsAffected: [affected] });
 async function lock() {
@@ -15,10 +18,10 @@ async function lock() {
   held = true;
   return () => { const next = waiters.shift(); if (next) next(); else held = false; };
 }
-class Transaction {
+class Transaction extends EventEmitter {
   async begin() { this.active = true; }
-  async commit() { if (this.data) db = this.data; this.active = false; if (this.release) this.release(); }
-  async rollback() { this.active = false; if (this.release) this.release(); }
+  async commit() { if (this.data) db = this.data; this.active = false; if (this.release) this.release(); this.emit('commit'); }
+  async rollback() { this.active = false; if (this.release) this.release(); this.emit('rollback'); }
 }
 class Request {
   constructor(tx) { this.tx = tx; this.params = {}; }
@@ -34,6 +37,8 @@ class Request {
       return result(this.tx.data.order.id === p.id && (p.uid == null || this.tx.data.order.user_id === p.uid) ? [this.tx.data.order] : []);
     }
     const d = this.tx && this.tx.data || db;
+    const notified = notify.handle(q, p, { rows: d.notifications });
+    if (notified) return notified;
     if (q.includes('FROM dbo.orders o')) {
       return q.includes('COUNT(*)') ? result([{ total: 1 }]) : result([d.order]);
     }
@@ -82,11 +87,13 @@ app.use('/api/orders', require('../routes/orders')); app.use('/api/admin', requi
 let server, base;
 const savedAdmins = process.env.ADMIN_EMAILS;
 before(async () => {
+  unsubscribe = hub.subscribe(notice => published.push(notice));
   process.env.ADMIN_EMAILS = '';
   server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
   base = 'http://127.0.0.1:' + server.address().port;
 });
 after(async () => {
+  unsubscribe();
   if (savedAdmins == null) delete process.env.ADMIN_EMAILS; else process.env.ADMIN_EMAILS = savedAdmins;
   await new Promise(r => server.close(r));
 });
@@ -94,7 +101,8 @@ beforeEach(() => {
   db = { order: { id: 7, order_code: 1001, user_id: 1, status: 'pending', total_amount: 920000, payment_method: 'visa', created_at: '2026-10-11T00:00:00Z',
     shipping_version: 2, shipping_status: 'pending_pickup' },
   payment: { id: 3, order_id: 7, transaction_code: 'PAY-1001-001', payment_method: 'visa', amount: 920000,
-    status: 'pending', created_at: '2026-10-11T00:00:00Z', paid_at: null } };
+    status: 'pending', created_at: '2026-10-11T00:00:00Z', paid_at: null }, notifications: [] };
+  published = [];
   queries = []; failPayment = false; held = false; waiters = [];
 });
 async function call(path = '/api/orders/7/payment-simulation', body = { outcome: 'success' }, token = '1', method = 'POST') {
@@ -175,6 +183,10 @@ for (const shipping of [false, true]) {
     assert.equal(r.status, 200); assert.equal(db.order.status, 'completed');
     assert.equal(db.payment.status, method === 'cod' ? 'paid' : 'pending');
     assert.equal(db.payment.paid_at != null, method === 'cod');
+    assert.deepEqual(notify.summarize(db.notifications), [shipping
+      ? { userId: 1, type: 'order_shipping', refId: '7', data: { orderCode: '1001', status: 'completed', shippingStatus: 'delivered' } }
+      : { userId: 1, type: 'order_status', refId: '7', data: { orderCode: '1001', status: 'completed' } }]);
+    assert.deepEqual(published, [{ userId: 1 }]);
   });
   test('COD payment failure rolls back ' + (shipping ? 'delivery' : 'completion'), async t => {
     t.mock.method(console, 'error', () => {});
@@ -183,5 +195,7 @@ for (const shipping of [false, true]) {
     const r = await call('/api/admin/orders/7/' + (shipping ? 'shipping-status' : 'status'),
       shipping ? { shipping_status: 'delivered' } : { status: 'completed' }, '9', shipping ? 'PATCH' : 'PUT');
     assert.equal(r.status, 500); assert.deepEqual(db, before);
+    assert.deepEqual(db.notifications, []);
+    assert.deepEqual(published, []);
   });
 }

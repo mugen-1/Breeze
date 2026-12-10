@@ -21,6 +21,7 @@ const { ALL_STATUSES, nextStatuses, canTransition, isTargetStatus,
   DELETE_RESTOCK_STATUSES, DELETE_KEEP_STOCK_STATUSES } = require('../lib/order-state');
 const { cancelOrder, restoreOrderStock, CancelError } = require('../lib/cancel-order');
 const { audit } = require('../lib/audit');
+const { notifyOrderStatus, notifyOrderShipping, removeOrderNotifications } = require('../lib/notification-sources');
 const { productColumns, createSnapshot, variantChange } = require('../lib/product-audit');
 const { statusChange, shippingChange, deleteSnapshot, ORDER_FIELDS, ITEM_FIELDS, PAYMENT_FIELDS } = require('../lib/order-audit');
 const { blacklistChange } = require('../lib/user-review-audit');
@@ -37,6 +38,7 @@ const { readColors, changeColors, ColorError } = require('../lib/color-variants'
 router.use(verifyFirebaseToken, requireBackOffice);
 router.use('/reviews', require('./admin-reviews'));
 router.use('/support', require('./admin-support'));
+router.use('/notifications', require('./admin-notifications'));
 router.use('/audit-logs', require('./admin-audit-logs'));
 router.use('/suppliers', require('./admin-suppliers'));
 router.use('/receipts', require('./admin-receipts'));
@@ -751,11 +753,14 @@ router.put('/orders/:id/status', requirePermission('order:update_status'), async
   }
   if (status === 'cancelled') {
     try {
-      // Audit ORDER_STATUS_CHANGE qua hook của cancelOrder (cùng tx, sau khi cộng lại kho). Chỉ route admin truyền hook.
+      // Audit ORDER_STATUS_CHANGE qua hook của cancelOrder (cùng tx, sau khi cộng lại kho).
       const order = await cancelOrder(pool, { orderId: idc.value, actorUserId: req.user.id,
-        onCommitting: (tx, result, ctx) => audit(tx, req, { action: 'ORDER_STATUS_CHANGE', entityType: 'order',
-          entityId: idc.value, ...statusChange({ orderCode: ctx.order_code, before: { status: ctx.before.status },
-            after: { status: result.status, cancel_reason: result.cancel_reason }, restored: ctx.restored }) }) });
+        onCommitting: async (tx, result, ctx) => {
+          await audit(tx, req, { action: 'ORDER_STATUS_CHANGE', entityType: 'order',
+            entityId: idc.value, ...statusChange({ orderCode: ctx.order_code, before: { status: ctx.before.status },
+              after: { status: result.status, cancel_reason: result.cancel_reason }, restored: ctx.restored }) });
+          await notifyOrderStatus(tx, { userId: ctx.before.user_id, orderId: idc.value, orderCode: ctx.order_code, status: result.status });
+        } });
       return res.json({ status: 'ok', order: { ...order, allowed_next_statuses: nextStatuses(order.status) } });
     } catch (error) {
       if (error instanceof CancelError && error.status < 500) {
@@ -809,6 +814,7 @@ router.put('/orders/:id/status', requirePermission('order:update_status'), async
       ...statusChange({ orderCode: order.order_code,
         before: { status: previous, shipping_status: current.recordset[0].shipping_status },
         after: { status: order.status, shipping_status: order.shipping_status } }) });
+    await notifyOrderStatus(tx, { userId: order.user_id, orderId: order.id, orderCode: order.order_code, status: order.status });
     await tx.commit();
     res.json({
       status: 'ok',
@@ -847,11 +853,11 @@ router.patch('/orders/:id/shipping-status', requirePermission('order:update_stat
     const orderStatus = target === 'delivered' ? 'completed' :
       (current.status === 'processing' ? 'shipping' : current.status);
     // created_at chỉ để đưa job thống kê đúng ngày; tách khỏi response (giữ nguyên JSON trả về).
-    const { created_at: createdAt, ...updated } = (await new sql.Request(tx).input('id', sql.Int, id)
+    const { created_at: createdAt, user_id: ownerId, ...updated } = (await new sql.Request(tx).input('id', sql.Int, id)
       .input('status', sql.VarChar(20), orderStatus).input('shippingStatus', sql.VarChar(30), target)
       .query(`UPDATE dbo.orders SET status = @status, shipping_status = @shippingStatus
         OUTPUT INSERTED.id, INSERTED.order_code, INSERTED.status, INSERTED.shipping_version, INSERTED.shipping_status,
-          INSERTED.created_at
+          INSERTED.created_at, INSERTED.user_id
         WHERE id = @id;`)).recordset[0];
     if (orderStatus === 'completed') await completeCodPayment(tx, id);
     await statsSnapshot.enqueueStatsDay(tx, createdAt);
@@ -860,6 +866,7 @@ router.patch('/orders/:id/shipping-status', requirePermission('order:update_stat
       ...shippingChange({ orderCode: updated.order_code,
         before: { status: current.status, shipping_status: current.shipping_status },
         after: { status: updated.status, shipping_status: updated.shipping_status } }) });
+    await notifyOrderShipping(tx, { userId: ownerId, orderId: id, orderCode: updated.order_code, status: updated.status, shippingStatus: updated.shipping_status });
     await tx.commit();
     res.json({ status: 'ok', order: { ...updated, allowed_next_statuses: nextStatuses(updated.status),
       allowed_shipping_statuses: nextShippingStatuses(updated) } });
@@ -907,6 +914,7 @@ router.delete('/orders/:id', requirePermission('order:delete'), async (req, res)
       restored = await restoreOrderStock(tx, { orderId: order.id, type: 'ORDER_DELETE', actorUserId: req.user.id });
     }
 
+    await removeOrderNotifications(tx, order.id);
     const del = await new sql.Request(tx)
       .input('id', sql.Int, order.id)
       .query(`

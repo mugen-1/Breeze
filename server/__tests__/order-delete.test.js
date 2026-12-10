@@ -9,30 +9,33 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const { EventEmitter } = require('node:events');
+const notify = require('./helpers/fake-notifications');
+const { hub } = require('../lib/notification-events');
 const {
   ALL_STATUSES, DELETE_RESTOCK_STATUSES, DELETE_KEEP_STOCK_STATUSES,
 } = require('../lib/order-state');
 
 const ADMIN_ID = 42;
-let db, failStage, events, queries, held, waiters;
+let db, failStage, events, queries, held, waiters, published, unsubscribe;
 const clone = x => structuredClone(x);
 const result = (recordset = [], affected = recordset.length) => ({ recordset, rowsAffected: [affected] });
 function reset(status = 'pending', items = [{ product_id: 5, variant_id: 50, quantity: 2 }]) {
   db = { order: { id: 7, user_id: 1, status, created_at: '2026-10-11T00:00:00Z' }, items: clone(items),
     products: [{ id: 5, stock: 3 }, { id: 6, stock: 10 }],
     variants: [{ id: 50, product_id: 5, stock: 3 }, { id: 60, product_id: 6, stock: 10 }],
-    movements: [], payments: [{ order_id: 7, status: 'pending' }] };
-  failStage = null; events = []; queries = []; held = false; waiters = [];
+    movements: [], payments: [{ order_id: 7, status: 'pending' }], notifications: [] };
+  failStage = null; events = []; queries = []; held = false; waiters = []; published = [];
 }
 async function lock() {
   if (held) await new Promise(resolve => waiters.push(resolve));
   held = true;
   return () => { held = false; const next = waiters.shift(); if (next) next(); };
 }
-class Transaction {
+class Transaction extends EventEmitter {
   async begin() { events.push('begin'); }
-  async commit() { db = this.data; events.push('commit'); this.release(); }
-  async rollback() { events.push('rollback'); if (this.release) this.release(); }
+  async commit() { db = this.data; events.push('commit'); this.release(); this.emit('commit'); }
+  async rollback() { events.push('rollback'); if (this.release) this.release(); this.emit('rollback'); }
 }
 class Request {
   constructor(tx) { this.tx = tx; this.params = {}; }
@@ -77,6 +80,9 @@ class Request {
         type: p.type, delta: p.delta, before: p.before, after: p.after, actor: p.actor });
       return result([], 1);
     }
+    if (q.includes('dbo.notifications') && failStage === 'notification') throw new Error('injected notification failure');
+    const notified = notify.handle(q, p, { rows: data.notifications });
+    if (notified) return notified;
     if (q.startsWith('DELETE FROM dbo.orders')) {
       assert.match(q, /OUTPUT DELETED\.id WHERE id = @id/);
       if (failStage === 'delete') throw new Error('injected delete failure');
@@ -104,11 +110,12 @@ app.use(express.json());
 app.use('/api/admin', require('../routes/admin'));
 let server, base;
 before(async () => {
+  unsubscribe = hub.subscribe(notice => published.push(notice));
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   base = 'http://127.0.0.1:' + server.address().port;
 });
-after(async () => { await new Promise(resolve => server.close(resolve)); });
+after(async () => { unsubscribe(); await new Promise(resolve => server.close(resolve)); });
 beforeEach(() => reset());
 async function del(id = 7) {
   const response = await fetch(base + '/api/admin/orders/' + id, { method: 'DELETE' });
@@ -215,4 +222,50 @@ test('hai lệnh xoá đồng thời: 1 thành công, 1 ra 404, kho chỉ cộng
   assert.equal(db.products[0].stock, 5);
   assert.equal(db.movements.length, 1);
   assert.equal(events.filter(x => x === 'commit').length, 1);
+});
+
+const seed = () => {
+  db.notifications.push(
+    { id: '1', user_id: 1, type: 'order_status', ref_id: '7', data: { orderCode: '7', status: 'confirmed' } },
+    { id: '2', user_id: 1, type: 'order_shipping', ref_id: '7', data: { orderCode: '7', status: 'shipping', shippingStatus: 'picked_up' } },
+    { id: '3', user_id: 1, type: 'order_status', ref_id: '8', data: { orderCode: '8', status: 'confirmed' } },
+    { id: '4', user_id: 2, type: 'order_status', ref_id: '7', data: { orderCode: '7', status: 'confirmed' } },
+    { id: '5', user_id: 1, type: 'review_new', ref_id: '7', data: { productId: 5, rating: 3 } });
+};
+for (const status of [...DELETE_RESTOCK_STATUSES, ...DELETE_KEEP_STOCK_STATUSES]) {
+  test('xoá đơn ' + status + ': thông báo order_status/order_shipping của đơn biến mất, thông báo khác giữ nguyên', async () => {
+    reset(status); seed();
+    assert.equal((await del()).status, 200);
+    assert.deepEqual(db.notifications.map(row => row.id), ['3', '5']);
+    assert.deepEqual(published.map(n => n.userId).sort(), [1, 2]);
+    assert.deepEqual(events, ['begin', 'commit']);
+  });
+}
+test('xoá đơn: gỡ thông báo chạy trong transaction và TRƯỚC câu DELETE đơn', async () => {
+  seed();
+  assert.equal((await del()).status, 200);
+  const at = prefix => queries.findIndex(q => q.startsWith(prefix));
+  assert.ok(at('DELETE FROM dbo.notifications') > at('SELECT id, status FROM dbo.orders'));
+  assert.ok(at('DELETE FROM dbo.notifications') < at('DELETE FROM dbo.orders'));
+});
+for (const stage of ['delete', 'notification', 'movement']) {
+  test('xoá đơn lỗi ở câu lệnh ' + stage + ' -> thông báo của đơn vẫn còn, không publish', async (t) => {
+    quiet(t); seed(); failStage = stage;
+    const before = clone(db);
+    assert.equal((await del()).status, 500);
+    assert.deepEqual(db, before);
+    assert.deepEqual(published, []);
+    assert.deepEqual(events, ['begin', 'rollback']);
+  });
+}
+test('xoá đơn không có thông báo nào: vẫn xoá bình thường và không publish', async () => {
+  assert.equal((await del()).status, 200);
+  assert.equal(db.order, null);
+  assert.deepEqual(published, []);
+});
+test('xoá đơn 404: không chạm thông báo', async () => {
+  seed();
+  assert.equal((await del(8)).status, 404);
+  assert.equal(db.notifications.length, 5);
+  assert.ok(!queries.some(q => q.includes('dbo.notifications')));
 });

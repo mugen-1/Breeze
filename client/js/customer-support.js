@@ -13,6 +13,7 @@
         var loadSeq = 0, loaded = false, loading = false, sending = false, denied = false, draft = null, statusKey = '';
         var live = null, liveDirty = false, liveTimer, connectionKey = '', historyTail = null;
         var historyReset = 0, renderedReset = 0, historyRevision = null;
+        var badge, badgeSr, supportUnread = 0, readId = null, readSending = false;
 
         function node(tag, className, parent) {
             var el = document.createElement(tag);
@@ -33,6 +34,7 @@
                 else b.el.textContent = tr(b.key);
             });
             if (typeof renderState === 'function' && send) { renderState(); renderMessages(false); }
+            renderSupportBadge();
         }
         function icon(parent, name) {
             var el = node('i', 'fa fa-' + name, parent);
@@ -63,6 +65,10 @@
         launcher.setAttribute('aria-haspopup', 'dialog');
         icon(launcher, 'comments-o');
         label(node('span', '', launcher), 'support.contact');
+        badge = node('span', 'breeze-support-badge', launcher);
+        badge.hidden = true;
+        badge.setAttribute('aria-hidden', 'true');
+        badgeSr = node('span', 'breeze-support-sr-only', launcher);
 
         panel = node('div', 'breeze-support-panel', root);
         panel.id = 'breeze-support-panel';
@@ -149,6 +155,33 @@
             unavailable.textContent = statusKey ? tr(statusKey) : '';
             unavailable.hidden = !statusKey;
             connectionLabel.textContent = connectionKey ? tr(connectionKey) : ''; connectionLabel.hidden = !connectionKey;
+        }
+        function renderSupportBadge() {
+            var n = identity !== null ? supportUnread : 0;
+            badge.hidden = n === 0;
+            badge.textContent = n > 99 ? '99+' : n ? String(n) : '';
+            badgeSr.textContent = n ? tr('notif.supportBadgeAria', { n: n }) : '';
+            launcher.classList.toggle('has-unread', n > 0);
+        }
+        function newerId(a, b) {
+            return b === null || (a.length !== b.length ? a.length > b.length : a > b);
+        }
+        function acknowledge() {
+            if (!api || identity === null || !permitted || panel.hidden || document.hidden || !loaded || readSending) return;
+            var last = null;
+            for (var i = items.length - 1; i >= 0 && last === null; i--) if (items[i].kind === 'admin') last = items[i].id;
+            if (last === null || !newerId(last, readId)) return;
+            var epoch = authEpoch, uid = identity;
+            readSending = true;
+            api.request('/api/support/read', { method: 'POST', body: { messageId: last } }, uid).then(function (result) {
+                if (epoch !== authEpoch) return;
+                readSending = false;
+                var confirmed = result && typeof result.readMessageId === 'string' ? result.readMessageId : last;
+                if (newerId(confirmed, readId)) readId = confirmed;
+                acknowledge();
+            }, function () {
+                if (epoch === authEpoch) readSending = false;
+            });
         }
         function stopLive() {
             var previous = live; live = null; liveDirty = false; clearTimeout(liveTimer); liveTimer = null; connectionKey = '';
@@ -240,9 +273,11 @@
                 if (!append) renderedReset = reset;
                 historyRevision = revision;
                 loaded = true; denied = false; statusKey = '';
+                if (typeof data.customerReadMessageId === 'string' && newerId(data.customerReadMessageId, readId)) readId = data.customerReadMessageId;
                 renderMessages(!append && (!pushed || atBottom || !overlap));
                 if (append) log.scrollTop = oldTop + log.scrollHeight - oldHeight;
                 else if (pushed && overlap && !atBottom) log.scrollTop = oldTop;
+                acknowledge();
             }).catch(function (e) { if (epoch === authEpoch && seq === loadSeq) fail(e); })
                 .then(function () { if (epoch === authEpoch && seq === loadSeq) {
                     loading = false; renderState();
@@ -306,15 +341,31 @@
             if (hidden) close(false);
             if (root.hidden !== hidden) root.hidden = hidden;
         }
-        launcher.addEventListener('click', function () {
-            syncVisibility();
-            if (root.hidden) return;
-            if (!panel.hidden) { close(true); return; }
+        function openPanel() {
             panel.hidden = false;
             launcher.hidden = true;
             launcher.setAttribute('aria-expanded', 'true');
             closeBtn.focus();
             loadHistory(false);
+        }
+        launcher.addEventListener('click', function () {
+            syncVisibility();
+            if (root.hidden) return;
+            if (!panel.hidden) { close(true); return; }
+            openPanel();
+        });
+        window.BreezeCustomerSupport = Object.freeze({
+            open: function () {
+                syncVisibility();
+                if (root.hidden || !panel.hidden) return false;
+                openPanel();
+                return true;
+            }
+        });
+        document.addEventListener('notifychange', function (e) {
+            var n = Number(e && e.detail && e.detail.support);
+            supportUnread = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+            renderSupportBadge();
         });
         closeBtn.addEventListener('click', function () { close(true); });
         root.addEventListener('keydown', function (e) {
@@ -341,10 +392,12 @@
             var nextIdentity = user ? user.uid : null;
             if (identity !== nextIdentity) {
                 clearDraft(); items = []; conversation = null; nextBefore = null; historyTail = null; loaded = false;
+                supportUnread = 0; readId = null;
                 renderMessages(false);
             }
-            ++loadSeq; loading = false; sending = false; denied = false; statusKey = '';
+            ++loadSeq; loading = false; sending = false; denied = false; statusKey = ''; readSending = false;
             identity = nextIdentity;
+            renderSupportBadge();
             permitted = false;
             close(false);
             root.hidden = true;
@@ -391,7 +444,7 @@
         window.addEventListener('online', retryAccess);
         window.addEventListener('focus', retryAccess);
         window.addEventListener('resize', syncVisibility);
-        document.addEventListener('visibilitychange', function () { if (document.hidden) stopLive(); else ensureLive(); });
+        document.addEventListener('visibilitychange', function () { if (document.hidden) stopLive(); else { ensureLive(); acknowledge(); } });
         window.addEventListener('pagehide', stopLive);
         window.addEventListener('pageshow', ensureLive);
         if (window.MutationObserver) {

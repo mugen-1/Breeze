@@ -76,6 +76,7 @@
             if (which !== 'panel' && window.BreezeAdminSuppliers) window.BreezeAdminSuppliers.reset();
             if (which !== 'panel' && window.BreezeAdminReceipts) window.BreezeAdminReceipts.reset();
             if (which !== 'panel' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.reset();
+            if (which !== 'panel' && window.BreezeAdminNotifications) window.BreezeAdminNotifications.reset();
             if (which === 'panel') {
                 $('panel').style.display = 'block';
                 $('bar-right').style.visibility = 'visible';
@@ -95,6 +96,7 @@
                     showState('panel');
                     setPermissions(me.permissions);
                     applyPerms();
+                    startNotifications();
                     setLogoRole(me.role);
                     _fbUser = user;
                     setUserCard(me, user);
@@ -250,6 +252,25 @@
         function bindNav() {
             document.querySelectorAll('.adm-nav-item').forEach(function (btn) {
                 btn.addEventListener('click', function () { showView(btn.getAttribute('data-nav')); });
+            });
+        }
+        function openNav(key) {
+            var target = null;
+            document.querySelectorAll('.adm-nav-item').forEach(function (b) {
+                if (!target && b.getAttribute('data-nav') === key) target = b;
+            });
+            if (!target || !canAny(target.getAttribute('data-perm'))) return false;
+            showView(key);
+            return true;
+        }
+        window.BreezeAdminNav = Object.freeze({ open: openNav });
+        function startNotifications() {
+            if (!window.BreezeAdminNotifications) return;
+            window.BreezeAdminNotifications.init({
+                can: can,
+                canAny: canAny,
+                open: openNav,
+                closeMenus: function () { closeUserMenu(false); }
             });
         }
 

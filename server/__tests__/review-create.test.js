@@ -2,13 +2,14 @@
 const {test,before,after,beforeEach}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const express=require('express'),realSql=require('mssql'),sharp=require('sharp');
-let state,server,base,directory,png;
+const {EventEmitter}=require('node:events'),notify=require('./helpers/fake-notifications'),{hub}=require('../lib/notification-events');
+let state,server,base,directory,png,published,unsubscribe;
 const result=recordset=>({recordset,rowsAffected:[recordset.length]});
-class Transaction {
-  constructor(){this.reviews=[];this.images=[];}
+class Transaction extends EventEmitter {
+  constructor(){super();this.reviews=[];this.images=[];this.notifications=[];}
   async begin(){}
-  async commit(){if(state.failCommit&&this.reviews.length)throw Error('PRIVATE commit');state.reviews.push(...this.reviews);state.images.push(...this.images);}
-  async rollback(){this.reviews=[];this.images=[];state.rollbacks++;}
+  async commit(){if(state.failCommit&&this.reviews.length)throw Error('PRIVATE commit');state.reviews.push(...this.reviews);state.images.push(...this.images);state.notifications.push(...this.notifications);this.emit('commit');}
+  async rollback(){this.reviews=[];this.images=[];this.notifications=[];state.rollbacks++;this.emit('rollback');}
 }
 class Request {
   constructor(tx){this.tx=tx;this.params={};}
@@ -39,6 +40,9 @@ class Request {
       this.tx.images.push({review_id:p.rid,image_path:p.url,sort_order:p.sort});return result([]);
     }
     if(q.startsWith('INSERT INTO dbo.audit_logs'))return result([{id:'1'}]);
+    if(q.includes('dbo.notifications')&&state.failNotify)throw Error('PRIVATE notification');
+    const notified=notify.handle(q,p,{rows:this.tx.notifications,users:state.users});
+    if(notified)return notified;
     throw Error('Unexpected test SQL '+q);
   }
 }
@@ -54,9 +58,9 @@ const media=require('../lib/review-media');
 const injectedStorage={save:buffer=>media.createStorage(directory).save(buffer),remove:urls=>media.createStorage(directory).remove(urls)};
 media.storage=injectedStorage;
 const app=express();app.use(express.json());app.use('/api/products',require('../routes/products'));
-before(async()=>{directory=await fs.mkdtemp(path.join(os.tmpdir(),'breeze-review-create-test-'));png=await sharp({create:{width:3,height:2,channels:3,background:'#123456'}}).png().toBuffer();server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port;});
-after(async()=>{await new Promise(r=>server.close(r));await fs.rm(directory,{recursive:true,force:true});});
-beforeEach(async()=>{for(const file of await fs.readdir(directory))await fs.unlink(path.join(directory,file));state={queries:[],reviews:[],images:[],rollbacks:0,items:[{user_id:1,product_id:7,status:'completed',variant_id:71,order_item_id:11,size_snapshot:'M',color_snapshot:'Đen'}]};});
+before(async()=>{unsubscribe=hub.subscribe(notice=>published.push(notice));directory=await fs.mkdtemp(path.join(os.tmpdir(),'breeze-review-create-test-'));png=await sharp({create:{width:3,height:2,channels:3,background:'#123456'}}).png().toBuffer();server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port;});
+after(async()=>{unsubscribe();await new Promise(r=>server.close(r));await fs.rm(directory,{recursive:true,force:true});});
+beforeEach(async()=>{for(const file of await fs.readdir(directory))await fs.unlink(path.join(directory,file));published=[];state={queries:[],reviews:[],images:[],notifications:[],users:[{id:1,role:'customer'},{id:2,role:'customer'},{id:5,role:'admin'},{id:6,role:'staff'},{id:7,role:'staff',blacklisted:true},{id:8,role:'customer'}],rollbacks:0,items:[{user_id:1,product_id:7,status:'completed',variant_id:71,order_item_id:11,size_snapshot:'M',color_snapshot:'Đen'}]};});
 async function call(body={rating:4,variant_id:71},options={}){
   const headers=options.token===null?{}:{Authorization:'Bearer '+(options.token||'active')};let data;
   if(options.files){data=new FormData();for(const [key,value]of Object.entries(body))data.append(key,String(value));for(const file of options.files)data.append('images',new Blob([file.buffer||png],{type:file.type||'image/png'}),file.name||'test.png');}
@@ -86,5 +90,45 @@ test('six images are rejected before any file write',async()=>{const r=await cal
 test('file larger than existing 2MB policy is rejected',async()=>{const r=await call(undefined,{files:[{buffer:Buffer.alloc(2*1024*1024+1)}]});assert.equal(r.status,413);assert.equal(r.body.code,'REVIEW_IMAGE_TOO_LARGE');});
 for(const file of [{buffer:Buffer.from('not an image')},{type:'video/mp4',name:'test.mp4'},{type:'image/png',name:'test.exe'},{type:'image/jpeg',name:'test.jpg'},{buffer:Buffer.from('<svg></svg>'),type:'image/svg+xml',name:'test.svg'}])test('image content/MIME/extension mismatch is rejected '+(file.name||'text'),async()=>{const r=await call(undefined,{files:[file]});assert.equal(r.status,415);assert.equal(r.body.code,'REVIEW_INVALID_IMAGE');assert.equal(state.reviews.length,0);assert.deepEqual(await fs.readdir(directory),[]);});
 test('client filename never controls final path',async()=>{const r=await call(undefined,{files:[{name:'../../unsafe.png'}]});assert.equal(r.status,201);assert.match(r.body.images[0].url,/^\/review-images\/[a-f0-9]{32}\.webp$/);assert.doesNotMatch(r.body.images[0].url,/unsafe|\.\./);});
-for(const phase of ['failMetadata','failCommit'])test(phase+' rolls back review/images and cleans physical uploads',async t=>{t.mock.method(console,'error',()=>{});state[phase]=true;const r=await call(undefined,{files:[{}]});assert.equal(r.status,500);assert.equal(r.body.code,'REVIEW_SERVER_ERROR');assert.doesNotMatch(JSON.stringify(r.body),/PRIVATE|[A-Z]:\\|stack/);assert.equal(state.reviews.length,0);assert.equal(state.images.length,0);assert.deepEqual(await fs.readdir(directory),[]);assert.ok(state.rollbacks>0);});
+for(const fault of ['failMetadata','failCommit'])test(fault+' rolls back review/images and cleans physical uploads',async t=>{t.mock.method(console,'error',()=>{});state[fault]=true;const r=await call(undefined,{files:[{}]});assert.equal(r.status,500);assert.equal(r.body.code,'REVIEW_SERVER_ERROR');assert.doesNotMatch(JSON.stringify(r.body),/PRIVATE|[A-Z]:\\|stack/);assert.equal(state.reviews.length,0);assert.equal(state.images.length,0);assert.deepEqual(await fs.readdir(directory),[]);assert.ok(state.rollbacks>0);assert.deepEqual(state.notifications,[]);assert.deepEqual(published,[]);});
 test('snapshot response contains no user, token or absolute path',async()=>{const r=await call();assert.equal(r.status,201);assert.deepEqual(Object.keys(r.body).sort(),['id','productId','rating','comment','variant','images','createdAt','updatedAt'].sort());assert.deepEqual(r.body.variant,{id:71,orderItemId:11,size:'M',color:'Đen'});assert.doesNotMatch(JSON.stringify(r.body),/firebase|password|token|user_id|[A-Z]:\\/);});
+
+const reviewerRows=()=>notify.summarize(state.notifications);
+test('new review notifies exactly the admin and staff who may moderate, with product and rating only',async()=>{
+  const r=await call({rating:4,variant_id:71,comment:'Rất đẹp, mặc vừa'});
+  assert.equal(r.status,201);
+  assert.deepEqual(reviewerRows(),[5,6].map(userId=>({userId,type:'review_new',refId:String(r.body.id),data:{productId:7,rating:4}})));
+  assert.deepEqual(published.map(notice=>notice.userId).sort(),[5,6]);
+  assert.doesNotMatch(JSON.stringify(state.notifications),/Rất đẹp|comment|variant/);
+});
+test('new review with images still creates one notification per reviewer',async()=>{
+  const r=await call({rating:5,variant_id:71},{files:[{},{}]});
+  assert.equal(r.status,201);
+  assert.equal(state.notifications.length,2);
+  assert.deepEqual(state.notifications.map(row=>row.user_id),[5,6]);
+});
+test('review notification skips blacklisted staff and customers',async()=>{
+  assert.equal((await call()).status,201);
+  const ids=state.notifications.map(row=>row.user_id);
+  for(const id of [1,2,7,8])assert.ok(!ids.includes(id));
+});
+for(const [name,setup] of [['duplicate review',()=>{state.reviews=[{id:1,user_id:1,product_id:7,is_hidden:false}];}],['not eligible',()=>{state.items=[];}],['invalid rating',null]])test('no notification when create is refused: '+name,async()=>{
+  if(setup)setup();
+  const r=await call(name==='invalid rating'?{rating:9,variant_id:71}:undefined);
+  assert.ok(r.status>=400);
+  assert.deepEqual(state.notifications,[]);
+  assert.deepEqual(published,[]);
+});
+test('notification failure rolls back the review and its uploaded files',async t=>{
+  t.mock.method(console,'error',()=>{});
+  state.failNotify=true;
+  const r=await call({rating:4,variant_id:71},{files:[{}]});
+  assert.equal(r.status,500);
+  assert.equal(r.body.code,'REVIEW_SERVER_ERROR');
+  assert.doesNotMatch(JSON.stringify(r.body),/PRIVATE|stack/);
+  assert.equal(state.reviews.length,0);
+  assert.equal(state.images.length,0);
+  assert.deepEqual(state.notifications,[]);
+  assert.deepEqual(published,[]);
+  assert.deepEqual(await fs.readdir(directory),[]);
+});

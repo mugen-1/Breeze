@@ -8,6 +8,8 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const { EventEmitter } = require('node:events');
+const notify = require('./helpers/fake-notifications');
 const shipping = require('./helpers/shipping');
 
 const XSS = '<img src=x onerror=alert(1)>';
@@ -18,10 +20,10 @@ const MOMO_PHONE = '0912345678';
 let db, actor, events, failAudit;
 const clone = x => structuredClone(x);
 const rs = (recordset = [], affected = recordset.length) => ({ recordset, recordsets: [recordset], rowsAffected: [affected] });
-class Transaction {
+class Transaction extends EventEmitter {
   async begin() { this.data = clone(db); events.push('begin'); }
-  async commit() { db = this.data; events.push('commit'); }
-  async rollback() { this.data = null; events.push('rollback'); }
+  async commit() { db = this.data; events.push('commit'); this.emit('commit'); }
+  async rollback() { this.data = null; events.push('rollback'); this.emit('rollback'); }
 }
 class Request {
   constructor(tx) { this.tx = tx; this.p = {}; }
@@ -30,6 +32,8 @@ class Request {
 }
 function handle(q, p, d, inTx) {
   if (!d) throw new Error('SQL sau rollback');
+  const notified = notify.handle(q, p, { rows: d.notifications });
+  if (notified) return notified;
   if (q === 'SELECT SYSUTCDATETIME() AS now;') return rs([{ now: new Date() }]);
   if (q.startsWith('INSERT INTO dbo.audit_logs')) {
     assert.ok(inTx, 'audit phải chạy trong transaction');
@@ -128,7 +132,7 @@ before(async () => {
 after(async () => { await new Promise(resolve => server.close(resolve)); });
 const CUSTOMER = { id: 3, email: 'khach@example.test', role: 'customer', is_blacklisted: false, phone: MOMO_PHONE };
 function reset() {
-  db = { audit: [], movements: [], items: [], payments: [], orders: [], lastCode: 1000,
+  db = { audit: [], movements: [], items: [], payments: [], orders: [], notifications: [], lastCode: 1000,
     products: [{ id: 5, name_vi: 'Túi', price: 100000, stock: 10 }], variants: [{ id: 50, product_id: 5, stock: 10 }],
     cart: [{ user_id: 3, product_id: 5, variant_id: 50, quantity: 2 }],
     cards: [{ user_id: 3, brand: 'visa', ...CARD }] };
@@ -235,6 +239,14 @@ test('admin huỷ đơn (route quản trị) vẫn ghi ORDER_STATUS_CHANGE, KHÔ
   actor = { id: 1, email: 'admin@example.test', role: 'admin' };
   assert.equal((await call('PUT', `/api/admin/orders/${o.id}/status`, { status: 'cancelled' })).status, 200);
   assert.deepEqual(db.audit.map(a => [a.action, a.actor_role]), [['ORDER_STATUS_CHANGE', 'admin']]);
+  assert.deepEqual(notify.summarize(db.notifications), [{ userId: 3, type: 'order_status', refId: String(o.id),
+    data: { orderCode: '1001', status: 'cancelled' } }]);
+});
+test('khách tự huỷ đơn: ghi audit nhưng KHÔNG tạo thông báo nào', async () => {
+  const o = await placed();
+  assert.equal((await cancel(o.id, { reason: 'wrong_item' })).status, 200);
+  assert.deepEqual(db.audit.map(a => a.action), ['ORDER_CANCEL_BY_CUSTOMER']);
+  assert.deepEqual(db.notifications, []);
 });
 
 // ---------------- Thống kê tính sẵn: job stats.recompute_day khi đặt đơn ----------------
