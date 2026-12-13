@@ -46,7 +46,7 @@ function setup(options) {
         }
     };
     const r = load('notifications.js', {
-        deps: ['routes.js'],
+        deps: ['utils-format.js', 'routes.js'],
         doc,
         window: {
             BreezeSupportAPI: api, AuthHelper: auth, __i18n: I18N, location, innerWidth: 1280, innerHeight: 800,
@@ -622,6 +622,67 @@ function click(row, extra) {
         r.open();
         await wait();
         check('losing the customer role mid-session hides the bell for good', r.bell.hidden && r.panel.hidden && r.active().length === 0);
+    }
+
+    {
+        const voucher = (id, data, extra) => Object.assign({ id: String(id), type: 'voucher_new', refId: '12', data, read: false, createdAt: ago(5 * 60 * 1000) }, extra || {});
+        const texts = r => r.rows().map(x => x.querySelector('.notif-text').textContent);
+        const openWith = async (items, unread) => {
+            const r = setup();
+            r.state.unread = { notifications: unread, support: 0 };
+            r.state.list = page(items, null, unread);
+            r.login({ uid: 'u1' });
+            await wait();
+            r.open();
+            await wait();
+            return r;
+        };
+        {
+            const r = await openWith([
+                voucher(9, { code: 'SALE50', percentOff: 20, maxDiscount: 100000 }),
+                voucher(8, { code: 'TET2027', percentOff: 5, maxDiscount: null }, { read: true }),
+                order(7, 'confirmed')
+            ], 2);
+            eq('mã giảm giá mới hiện đúng nội dung tiếng Việt, giữ thứ tự mới nhất trước', texts(r), [
+                'Mã giảm giá mới SALE50: giảm 20%, tối đa 100.000₫', 'Mã giảm giá mới TET2027: giảm 5%', 'Đơn hàng #BR7 đã được xác nhận']);
+            eq('chuông đếm cả thông báo mã giảm giá chưa đọc', r.badge.textContent, '2');
+            eq('chưa đọc / đã đọc đánh dấu như các loại khác', r.rows().map(x => x.classList.contains('is-unread')), [true, false, true]);
+            eq('biểu tượng riêng cho mã giảm giá', r.rows().map(x => x.querySelector('.notif-icon').querySelector('i').className), ['fa fa-ticket', 'fa fa-ticket', 'fa fa-shopping-bag']);
+            eq('thông báo mã giảm giá dẫn tới giỏ hàng', r.rows().map(x => x.getAttribute('href')), [r.win.BreezeRoutes.to('cart'), r.win.BreezeRoutes.to('cart'), r.win.BreezeRoutes.to('orders', { order: '107' })]);
+            I18N.current = 'en';
+            r.doc.fire('langchange');
+            eq('mã giảm giá mới hiện đúng nội dung tiếng Anh', texts(r).slice(0, 2), ['New discount code SALE50: 20% off, up to 100.000₫', 'New discount code TET2027: 5% off']);
+            I18N.current = 'vi';
+            r.doc.fire('langchange');
+            const post = defer();
+            r.state.handler = c => c.method === 'POST' ? post.promise : undefined;
+            const event = click(r.rows()[0]);
+            check('bấm vào thì chặn điều hướng mặc định và chờ đánh dấu đã đọc', event.prevented && r.location.href === '' && r.panel.hidden);
+            eq('đánh dấu đã đọc đúng thông báo', r.calls().filter(c => c.method === 'POST').map(c => [c.url, c.options.body]), [['/api/notifications/9/read', {}]]);
+            eq('số chưa đọc giảm ngay', r.badge.textContent, '1');
+            post.resolve({ id: '9', unread: 1 });
+            await wait();
+            eq('sau đó sang trang giỏ hàng', r.location.href, r.win.BreezeRoutes.to('cart'));
+        }
+        {
+            const hostile = '<img src=x onerror=alert(1)>';
+            const r = await openWith([
+                voucher(9, { code: hostile, percentOff: 20, maxDiscount: null }), voucher(8, {}), voucher(7, { code: 'A1B', percentOff: 'x' }), voucher(6, null),
+                Object.assign(order(5, 'confirmed'), { type: 'review_new' })
+            ], 5);
+            const generic = 'Cửa hàng vừa có mã giảm giá mới';
+            eq('dữ liệu thiếu hoặc sai hiện câu chung; loại không dành cho khách bị bỏ qua', texts(r), ['Mã giảm giá mới ' + hostile + ': giảm 20%', generic, generic, generic]);
+            check('mã từ server không bao giờ thành thẻ HTML', r.panel.querySelector('img') === null);
+        }
+        {
+            const r = await openWith([voucher(9, { code: 'SALE50', percentOff: 20, maxDiscount: null })], 1);
+            r.state.handler = c => c.method === 'POST' ? Promise.resolve({ updated: 1, unread: 0 }) : undefined;
+            r.panel.querySelector('.notif-readall').fire('click');
+            await wait();
+            check('đánh dấu tất cả đã đọc áp dụng cho mã giảm giá', r.badge.hidden && !r.rows()[0].classList.contains('is-unread'));
+        }
+        ['notif.voucher.percent', 'notif.voucher.percentMax', 'notif.voucher.generic'].forEach(k =>
+            check('đủ vi và en, hai bản khác nhau: ' + k, !!I18N.UI.vi[k] && !!I18N.UI.en[k] && I18N.UI.vi[k] !== I18N.UI.en[k]));
     }
 
     {

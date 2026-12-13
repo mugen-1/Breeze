@@ -76,6 +76,7 @@
             if (which !== 'panel' && window.BreezeAdminSuppliers) window.BreezeAdminSuppliers.reset();
             if (which !== 'panel' && window.BreezeAdminReceipts) window.BreezeAdminReceipts.reset();
             if (which !== 'panel' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.reset();
+            if (which !== 'panel' && window.BreezeAdminVouchers) window.BreezeAdminVouchers.reset();
             if (which !== 'panel' && window.BreezeAdminNotifications) window.BreezeAdminNotifications.reset();
             if (which === 'panel') {
                 $('panel').style.display = 'block';
@@ -149,6 +150,9 @@
             document.querySelectorAll('[data-perm]').forEach(function (el) {
                 el.hidden = !canAny(el.getAttribute('data-perm'));
             });
+            document.querySelectorAll('.adm-nav-group').forEach(function (g) {
+                g.hidden = !Array.prototype.some.call(g.querySelectorAll('.adm-nav-item'), function (b) { return !b.hidden; });
+            });
         }
         // Mục menu đầu tiên còn hiện (theo thứ tự trong admin.html); không còn mục nào -> Hồ sơ.
         function firstPermittedView() {
@@ -184,6 +188,7 @@
                 case 'suppliers': break; // admin-suppliers.js tự vẽ lại từ dữ liệu đã tải khi langchange.
                 case 'receipts': break; // admin-receipts.js tự vẽ lại từ dữ liệu đã tải khi langchange.
                 case 'flashsales': break;
+                case 'vouchers': break;
                 default: loadDashboard();
             }
             if ($('inventory-modal').classList.contains('open') && _inventoryData) renderInventory(_inventoryData);
@@ -202,6 +207,7 @@
             suppliers: 'view-suppliers', // Nhà cung cấp (admin-suppliers.js)
             receipts: 'view-receipts',   // Nhập kho (admin-receipts.js)
             flashsales: 'view-flashsales',
+            vouchers: 'view-vouchers',
             orders: 'tab-orders',
             statistics: 'view-statistics',
             users: 'view-users',
@@ -241,6 +247,7 @@
             // Nhập kho: nút theo quyền receipt:create / approve / receive (server kiểm lại).
             if (t === 'receipts' && window.BreezeAdminReceipts) window.BreezeAdminReceipts.load(1, _perms.slice());
             if (t === 'flashsales' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.load(1, _perms.slice());
+            if (t === 'vouchers' && window.BreezeAdminVouchers) window.BreezeAdminVouchers.load(1, _perms.slice());
             if (t === 'feedback' && window.BreezeAdminSupport) window.BreezeAdminSupport.load(1);
             else if (window.BreezeAdminSupport) window.BreezeAdminSupport.hide();
         }
@@ -419,9 +426,6 @@
             _userName = (me && me.display_name) || (fbUser && fbUser.displayName) || '';
             renderUserName();
             showUserAvatar(me && me.avatar_url);
-            // Pill "Nhân viên" cạnh tên — CHỈ staff; chữ do data-i18n trong admin.html lo.
-            var rolePillEl = $('adm-user-role');
-            if (rolePillEl) rolePillEl.hidden = !(me && me.role === 'staff');
         }
         function renderUserName() {
             var el = $('adm-user-name');

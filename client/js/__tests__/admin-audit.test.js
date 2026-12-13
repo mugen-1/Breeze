@@ -284,9 +284,9 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
     if (!m) throw new Error('KHÔNG cắt được ' + name + ' từ server/lib/audit.js — test phải FAIL');
     return [...m[1].matchAll(/'([A-Za-z_]+)'/g)].map(x => x[1]);
   };
-  eq('29 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [29, block('ACTIONS')]);
+  eq('33 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [33, block('ACTIONS')]);
   eq('ENTITY_TYPES khớp server', r.util.ENTITY_TYPES, block('ENTITY_TYPES'));
-  eq('ô chọn hành động: Tất cả + 29 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
+  eq('ô chọn hành động: Tất cả + 33 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
   const UI = r.i18n.UI;
   const used = new Set([...auditJs.matchAll(/'(admAudit\.[A-Za-z]+)'/g)].map(m => m[1])
     .concat([...html.matchAll(/data-i18n(?:-[a-z]+)?="(admAudit\.[A-Za-z.]+)"/g)].map(m => m[1]))
@@ -313,7 +313,7 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
       ['vi', 'en'].flatMap(l => Object.keys(UI[l]).filter(k => k.startsWith('admAudit.') && /Hủy đợt|Kết thúc sớm|cancel flash|end flash/i.test(UI[l][k])))],
     [[], [], []]);
   const flashOpt = v => r.get('audit-action').children.find(o => o.value === v);
-  eq('Flash Sale: ô chọn hành động có 3 action ở cuối, nhãn VI', r.get('audit-action').children.slice(-3).map(o => [o.value, o.textContent]),
+  eq('Flash Sale: ô chọn hành động có 3 action ngay trước 4 action voucher, nhãn VI', r.get('audit-action').children.slice(-7, -4).map(o => [o.value, o.textContent]),
     FLASH_ACTIONS.map(a => [a, r.util.labelOf('action', a)]));
   eq('Flash Sale: ô chọn không còn FLASH_SALE_CANCEL / FLASH_SALE_END', [flashOpt('FLASH_SALE_CANCEL'), flashOpt('FLASH_SALE_END')],
     [undefined, undefined]);
@@ -329,6 +329,27 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
   eq('Flash Sale: đổi EN -> nhãn hàng, đối tượng và ô chọn', [dataRows(r)[0].children[2].textContent, allText(dataRows(r)[0].children[3]),
     flashOpt('FLASH_SALE_CREATE').textContent, flashOpt('FLASH_SALE_UPDATE').textContent, flashOpt('FLASH_SALE_STOP').textContent],
     ['Stop Flash Sale program', 'Flash Sale program #3', 'Create Flash Sale program', 'Update Flash Sale program', 'Stop Flash Sale program']);
+
+  const VOUCHER_ACTIONS = ['VOUCHER_CREATE', 'VOUCHER_UPDATE', 'VOUCHER_STATUS', 'VOUCHER_DELETE'];
+  const VOUCHER_LOG = { id: '30', created_at: '2026-12-12T04:00:00.000Z', actor_role: 'admin', actor_user_id: 1,
+    actor_email: 'admin@example.test', actor_deleted: false, action: 'VOUCHER_DELETE', entity_type: 'voucher', entity_id: '4',
+    before: { id: 4, code: 'TEST10', percent_off: 10 }, after: null, ip: null, user_agent: null };
+  r = setupAudit({ responder: () => resp(200, page([VOUCHER_LOG])) });
+  eq('voucher: nhãn VI 4 action + entity', VOUCHER_ACTIONS.map(a => r.util.labelOf('action', a)).concat(r.util.labelOf('entity', 'voucher')),
+    ['Tạo mã giảm giá', 'Sửa mã giảm giá', 'Ngưng / mở lại mã giảm giá', 'Xoá mã giảm giá', 'Mã giảm giá']);
+  const voucherOpt = v => r.get('audit-action').children.find(o => o.value === v);
+  eq('voucher: ô chọn hành động có 4 action ở cuối, nhãn VI', r.get('audit-action').children.slice(-4).map(o => [o.value, o.textContent]),
+    VOUCHER_ACTIONS.map(a => [a, r.util.labelOf('action', a)]));
+  eq('voucher: ô chọn loại đối tượng có voucher', r.get('audit-entity-type').children.map(o => o.value).includes('voucher'), true);
+  await r.api.load(1, ADMIN_PERMS); await wait();
+  r.get('audit-action').value = 'VOUCHER_DELETE'; r.get('audit-filters').fire('submit'); await wait();
+  eq('voucher: lọc theo VOUCHER_DELETE gửi đúng tham số', r.calls.at(-1), '/api/admin/audit-logs?action=VOUCHER_DELETE&page=1');
+  eq('voucher: hàng hiện nhãn action + đối tượng VI', [dataRows(r)[0].children[2].textContent, allText(dataRows(r)[0].children[3])],
+    ['Xoá mã giảm giá', 'Mã giảm giá #4']);
+  r.i18n.current = 'en'; r.doc.fire('langchange'); await wait();
+  eq('voucher: đổi EN -> nhãn hàng, đối tượng và ô chọn', [dataRows(r)[0].children[2].textContent, allText(dataRows(r)[0].children[3]),
+    ...VOUCHER_ACTIONS.map(a => voucherOpt(a).textContent)],
+    ['Delete voucher', 'Voucher #4', 'Create voucher', 'Update voucher', 'Deactivate / reactivate voucher', 'Delete voucher']);
 
   // ---- 14. Gắn tab vào admin.js: danh sách tab, firstPermittedView, đóng mặc định ----
   const NAV = [...html.matchAll(/<button type="button" class="adm-nav-item[^"]*" data-nav="([a-z]+)"(?: data-perm="([a-z_:|]+)")?/g)].map(m => [m[1], m[2] || null]);
@@ -355,13 +376,13 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
       active: () => { const a = navs.find(n => n.classList.contains('active')); return g('view-profile').style.display === 'block' ? 'profile' : a && a.getAttribute('data-nav'); },
       login: async () => { auth({ uid: 'u1' }); await wait(50); } };
   }
-  const OLD_TABS = ['dashboard', 'products', 'suppliers', 'receipts', 'flashsales', 'orders', 'statistics', 'users', 'reviews', 'blacklist', 'feedback'];
+  const OLD_TABS = ['dashboard', 'products', 'statistics', 'orders', 'blacklist', 'vouchers', 'flashsales', 'users', 'feedback', 'reviews', 'suppliers', 'receipts'];
   for (const [who, me] of [['admin', adminMe()], ['staff', staffMe()]]) {
     const a = setupAdmin(me); await a.login();
     eq(who + ': tab như trước + auditlog', a.visible(), OLD_TABS.concat('auditlog'));
     eq(who + ': mở trang vẫn vào Tổng quan (firstPermittedView không đổi)', a.active(), 'dashboard');
   }
-  const cases14 = [[['product:read', 'order:read'], 'products', ['products', 'orders']], [['user:read', 'audit:read_customer'], 'users', ['users', 'blacklist', 'auditlog']],
+  const cases14 = [[['product:read', 'order:read'], 'products', ['products', 'orders']], [['user:read', 'audit:read_customer'], 'blacklist', ['blacklist', 'users', 'auditlog']],
     [['audit:read_customer'], 'auditlog', ['auditlog']], [['audit:read_admin'], 'auditlog', ['auditlog']],
     [['audit:read_admn', 'audit_read_customer', 'audit:read_admin '], 'profile', []], [[], 'profile', []]];
   for (const [perms, first, vis] of cases14) {

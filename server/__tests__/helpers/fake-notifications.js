@@ -14,8 +14,9 @@ function handle(q, p, state) {
     return { recordset: [{ id: row.id }], rowsAffected: [1] };
   }
   if (q.startsWith(INSERT_MANY)) {
-    const roles = named(p, 'role');
-    const targets = (state.users || []).filter(user => roles.includes(user.role) && !user.blacklisted);
+    const single = q.endsWith('FROM dbo.users u WHERE u.role = @role;');
+    const roles = single ? [p.role] : named(p, 'role');
+    const targets = (state.users || []).filter(user => roles.includes(user.role) && (single || !user.blacklisted));
     for (const user of targets) {
       state.rows.push({ id: String(++sequence), user_id: user.id, type: p.type, ref_id: String(p.ref), data: JSON.parse(p.data) });
     }

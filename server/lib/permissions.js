@@ -26,13 +26,14 @@ const PERMISSIONS = Object.freeze([
   'flash:read',
   'flash:write',
   'flash:manage',
+  'voucher:read',
+  'voucher:write',
+  'voucher:manage',
 ]);
 
 const MATRIX = Object.freeze({
   admin: PERMISSIONS,
   // Phase C: liệt kê RÕ quyền được phép (quyền mới thêm sau này mặc định staff KHÔNG có).
-  // Staff KHÔNG có: product:delete, order:delete, user:view_admin_detail,
-  // user:blacklist_release, user:manage_role, audit:read_admin, supplier:write, receipt:approve.
   staff: Object.freeze([
     'dashboard:read',
     'product:read', 'product:write',
@@ -44,6 +45,7 @@ const MATRIX = Object.freeze({
     'supplier:read',
     'receipt:read', 'receipt:create', 'receipt:receive',
     'flash:read', 'flash:write',
+    'voucher:read', 'voucher:write',
   ]),
   customer: [],
 });

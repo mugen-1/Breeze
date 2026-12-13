@@ -29,6 +29,12 @@
 .fls-price-input[aria-invalid="true"] { border-color:var(--c-danger); }
 #fls-form .fld input[aria-invalid="true"] { border-color:var(--c-danger); }
 #fls-form .fld input:disabled { background:var(--c-surface); color:var(--c-muted); }
+#fls-form .fls-start { display:flex; align-items:center; gap:8px; }
+#fls-form .fls-start input[type=date] { flex:1; min-width:0; box-sizing:border-box; height:40px; padding:0 12px; border:1px solid var(--c-line);
+    font-family:inherit; font-size:14px; color:var(--c-ink); }
+#fls-form .fls-start input.fls-start-num { flex:none; width:56px; height:40px; padding:0 6px; text-align:center; }
+#fls-form .fls-start-sep { font-weight:600; color:var(--c-ink); }
+#fls-form .fls-start input[aria-invalid="true"] { border-color:var(--c-danger); }
 .fls-modal-loading { margin:8px 0 12px; }
 .fls-items-wrap { margin-top:12px; border:none; max-height:50vh; overflow:auto; }
 .fls-items-title { font-size:12px; letter-spacing:.5px; text-transform:uppercase; color:var(--c-muted); margin:6px 0 8px; font-weight:600; }

@@ -62,6 +62,7 @@ const SUB_ROUTERS = new Map([
   [require('../routes/admin-suppliers'), '/suppliers'],
   [require('../routes/admin-receipts'), '/receipts'],
   [require('../routes/admin-flash-sales'), '/flash-sales'],
+  [require('../routes/admin-vouchers'), '/vouchers'],
 ]);
 
 const app = express();
@@ -198,6 +199,12 @@ const EXPECTED = {
   'POST /flash-sales/': 'flash:manage',
   'PUT /flash-sales/:id': 'flash:write',
   'POST /flash-sales/:id/stop': 'flash:manage',
+  'GET /vouchers/': 'voucher:read',
+  'GET /vouchers/:id': 'voucher:read',
+  'POST /vouchers/': 'voucher:write',
+  'PUT /vouchers/:id': 'voucher:write',
+  'PATCH /vouchers/:id/status': 'voucher:manage',
+  'DELETE /vouchers/:id': 'voucher:manage',
 };
 
 test('cổng chung của router admin: verifyFirebaseToken rồi requireBackOffice, trước mọi route', () => {
@@ -330,6 +337,26 @@ test('thiếu req.user (sai thứ tự middleware) -> 401, không next()', () =>
   }
 });
 
+test("requirePermission('voucher:manage') chặn staff bằng 403 PERMISSION_DENIED, cho admin qua", () => {
+  const guard = requirePermission('voucher:manage');
+  const run = role => {
+    const out = { code: null, body: null, nexted: false };
+    const res = { locals: {}, status(c) { out.code = c; return this; }, json(b) { out.body = b; return this; } };
+    guard({ user: { id: 1, role } }, res, () => { out.nexted = true; });
+    out.event = res.locals.securityEventType;
+    return out;
+  };
+  const staff = run('staff');
+  assert.equal(staff.code, 403);
+  assert.equal(staff.event, 'PERMISSION_DENIED');
+  assert.deepEqual(staff.body, { status: 'error', code: 'FORBIDDEN', message: 'Tài khoản không có quyền thực hiện thao tác này' });
+  assert.equal(staff.nexted, false);
+  const admin = run('admin');
+  assert.equal(admin.nexted, true);
+  assert.equal(admin.code, null);
+  assert.equal(admin.event, undefined);
+});
+
 test('SecurityEvents: bị chặn do thiếu quyền -> đúng 1 dòng PERMISSION_DENIED/medium', async () => {
   setPermissionsForTest({ admin: PERMISSIONS, staff: PERMISSIONS.filter(p => p !== 'order:delete') });
   assert.equal((await call('DELETE', '/api/admin/orders/5')).status, 403);
@@ -369,7 +396,8 @@ test('GET /api/me trả permissions theo role (đúng thứ tự khai báo)', as
   const expected = {
     admin: [...PERMISSIONS],
     staff: PERMISSIONS.filter(p => !['product:delete', 'order:delete', 'user:view_admin_detail',
-      'user:blacklist_release', 'user:manage_role', 'audit:read_admin', 'supplier:write', 'receipt:approve', 'flash:manage'].includes(p)),
+      'user:blacklist_release', 'user:manage_role', 'audit:read_admin', 'supplier:write', 'receipt:approve', 'flash:manage',
+      'voucher:manage'].includes(p)),
     customer: [],
   };
   for (const [role, perms] of Object.entries(expected)) {
@@ -404,6 +432,17 @@ test('GET /api/me: quyền Flash Sale — admin 3, staff read + write (không fl
     const r = await call('GET', '/api/me');
     assert.equal(r.status, 200, role);
     assert.deepEqual(r.body.permissions.filter(flash), perms, role);
+  }
+});
+
+test('GET /api/me: quyền voucher — admin 3, staff voucher:read + voucher:write, customer 0', async () => {
+  const voucher = p => p.startsWith('voucher:');
+  const expected = { admin: ['voucher:read', 'voucher:write', 'voucher:manage'], staff: ['voucher:read', 'voucher:write'], customer: [] };
+  for (const [role, perms] of Object.entries(expected)) {
+    state.role = role;
+    const r = await call('GET', '/api/me');
+    assert.equal(r.status, 200, role);
+    assert.deepEqual(r.body.permissions.filter(voucher), perms, role);
   }
 });
 

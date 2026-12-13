@@ -133,6 +133,8 @@
 
     var current = null;
     var relatedProducts = [];
+    var relatedSection = document.querySelector('.pd-related');
+    if (relatedSection) relatedSection.hidden = true;
     var galleryImages = [];
     var galleryIndex = 0;
     var failedImages = new Set();
@@ -405,6 +407,7 @@
                 var ul = document.getElementById('pd-related-list');
                 if (!ul || !relatedProducts.length) return;
                 ul.innerHTML = relatedProducts.map(relatedCard).join('');
+                if (relatedSection) relatedSection.hidden = false;
                 fillFlashLabels(ul);
                 if (typeof window._injectAddToCartButtons === 'function') window._injectAddToCartButtons();
                 var ct = window.__i18n && window.__i18n.T[currentLang()] && window.__i18n.T[currentLang()].cart;

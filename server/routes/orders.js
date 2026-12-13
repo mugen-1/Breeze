@@ -1,9 +1,4 @@
 // Orders API (yêu cầu Firebase ID token — mọi route bọc verifyFirebaseToken).
-//   POST /api/orders        — tạo đơn từ giỏ hiện tại (TRANSACTION). Body:
-//                             { shipping_name, shipping_phone, shipping_address, shipping_ward,
-//                               shipping_district, shipping_city, delivery_note?, shipping_method, voucherCode,
-//                               paymentMethod (BẮT BUỘC — visa|mastercard|cod|momo) }.
-//                             discount/total tính LẠI ở server; discountAmount/total client gửi bị bỏ qua.
 //   GET  /api/orders        — danh sách đơn của user (kèm items).
 //   GET  /api/orders/:id    — chi tiết 1 đơn (CHỈ chủ đơn; đơn người khác trả 404).
 //
@@ -26,8 +21,9 @@ const { placeOrder, statusChange } = require('../lib/order-audit');
 const { METHODS, validateShipping, grandTotal } = require('../config/shipping');
 const { sellableVariant, SIZE_CONFIGURED_SQL, COLOR_CONFIGURED_SQL } = require('../lib/size-variants');
 const {
-  getVoucher, calcDiscount, isFirstTimeCustomer, needsCustomerHistory, checkEligibility,
-} = require('../config/vouchers');
+  findByCode, usageCounts, calcDiscount, isFirstTimeCustomer, needsCustomerHistory, needsUsage, checkEligibility,
+} = require('../lib/vouchers');
+const { holdKey, applyHold } = require('../lib/voucher-hold');
 
 const { PRICE_COLS, PRICE_FROM, priceLines, resolveHold } = require('../lib/cart-pricing');
 const { sqlNow } = require('../lib/flash-sale-db');
@@ -87,6 +83,7 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ status: 'error', message: 'expectedSubtotal phải là số nguyên không âm' });
   }
   const priceHoldToken = req.body ? req.body.priceHoldToken : undefined;
+  const voucherHoldToken = req.body ? req.body.voucherHoldToken : undefined;
 
   let pool;
   try {
@@ -211,29 +208,30 @@ router.post('/', async (req, res) => {
         message: 'Giá sản phẩm đã thay đổi, vui lòng kiểm tra lại đơn hàng', subtotal: totalAmount, items: priced.lines });
     }
 
-    // Voucher (tuỳ chọn). BẢO MẬT: server TỰ tính lại discount từ subtotal ở trên
-    //     (giá DB), BỎ QUA hoàn toàn discountAmount/total client gửi. Mã không hợp lệ tại
-    //     thời điểm đặt hàng -> KHÔNG fail đơn, chỉ bỏ voucher và báo voucherDropped.
     let voucherCode = null;
+    let voucherId = null;
     let discountAmount = 0;
     let voucherDropped = false;
     if (rawVoucher != null && String(rawVoucher).trim() !== '') {
-      const voucher = getVoucher(rawVoucher);
-      // KIỂM TRA LẠI điều kiện tại thời điểm đặt — KHÔNG tin kết quả validate trước đó.
-      // Giữa lúc khách bấm "Áp dụng" và lúc bấm "Đặt hàng" có thể trôi qua vài phút,
-      // trong khoảng đó điều kiện có thể đã đổi (vd: khách vừa hoàn tất 1 đơn ở tab khác
-      // -> không còn là khách mua lần đầu; hoặc giỏ đổi số lượng -> lệch khoảng mã).
-      // Dùng CHUNG checkEligibility với routes/vouchers.js để 2 nơi không lệch luật.
       const itemCount = rows.reduce((s, r) => s + r.quantity, 0);
-      const isFirstTime = needsCustomerHistory(voucher)
-        ? await isFirstTimeCustomer(req.user.id, tx)
-        : false;
-      const check = checkEligibility(voucher, { subtotal: totalAmount, itemCount, isFirstTime });
+      const live = await findByCode(tx, rawVoucher, { lock: true });
+      const { voucher, ignored } = applyHold(live, voucherHoldToken,
+        { uid: req.user.id, code: rawVoucher, now }, holdKey());
+      if (ignored) console.warn('[orders] voucher hold IGNORED %s uid=%s code=%j', ignored, req.user.id, rawVoucher);
+      let check = { ok: false, reason: 'NOT_FOUND' };
+      if (voucher) {
+        const isFirstTime = needsCustomerHistory(voucher) ? await isFirstTimeCustomer(req.user.id, tx) : false;
+        const used = needsUsage(voucher) ? await usageCounts(tx, voucher.id, req.user.id) : { total: 0, byUser: 0 };
+        check = checkEligibility(voucher, {
+          subtotal: totalAmount, itemCount, isFirstTime, usedTotal: used.total, usedByUser: used.byUser,
+        });
+      }
       if (check.ok) {
         voucherCode = voucher.code;
+        voucherId = voucher.id;
         discountAmount = calcDiscount(voucher, totalAmount);
       } else {
-        voucherDropped = true; // mã sai / điều kiện không thoả lúc đặt -> bỏ voucher, báo frontend
+        voucherDropped = true;
         console.warn('[orders] voucher DROPPED %s uid=%s code=%j items=%s',
           check.reason, req.user.id, rawVoucher, itemCount);
       }
@@ -270,7 +268,6 @@ router.post('/', async (req, res) => {
         before: upd.recordset[0].stock_before, after: upd.recordset[0].stock_after });
     }
 
-    // 6) Tạo orders, lấy id. total_amount = TỔNG ĐÃ TRỪ giảm giá; lưu kèm VoucherCode/DiscountAmount/PaymentMethod.
     const orderRes = await new sql.Request(tx)
       .input('uid', sql.Int, req.user.id)
       .input('total', sql.Decimal(12, 2), finalTotal)
@@ -289,15 +286,16 @@ router.post('/', async (req, res) => {
       .input('smethod', sql.VarChar(20), snapshot.shipping_method)
       .input('sfee', sql.Decimal(12, 2), snapshot.shipping_fee)
       .input('vcode', sql.NVarChar(50), voucherCode)
+      .input('voucherId', sql.Int, voucherId)
       .input('discount', sql.Decimal(18, 2), discountAmount)
       .input('pmethod', sql.NVarChar(20), paymentMethod)
       .query(`
-        INSERT INTO dbo.orders (user_id, status, total_amount, shipping_name, shipping_phone, shipping_address, VoucherCode, DiscountAmount, PaymentMethod,
+        INSERT INTO dbo.orders (user_id, status, total_amount, shipping_name, shipping_phone, shipping_address, VoucherCode, voucher_id, DiscountAmount, PaymentMethod,
           shipping_version, shipping_ward, shipping_district, shipping_city, delivery_note, shipping_method, shipping_fee,
           order_code, shipping_provider, shipping_service, shipping_eta, shipping_tracking_code, shipping_status)
         OUTPUT INSERTED.id, INSERTED.status, INSERTED.total_amount, INSERTED.created_at,
                INSERTED.VoucherCode, INSERTED.DiscountAmount, INSERTED.PaymentMethod
-        VALUES (@uid, 'pending', @total, @sname, @sphone, @saddr, @vcode, @discount, @pmethod,
+        VALUES (@uid, 'pending', @total, @sname, @sphone, @saddr, @vcode, @voucherId, @discount, @pmethod,
           2, @sward, @sdistrict, @scity, @snote, @smethod, @sfee,
           @ocode, @sprovider, @sservice, @seta, @stracking, 'pending_pickup');`);
     const order = orderRes.recordset[0];

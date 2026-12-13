@@ -18,11 +18,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@300;400;500;600&display=swap&subset=vietnamese,latin" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="css/global.css">
     <link rel="stylesheet" type="text/css" href="css/admin.css">
+    <link rel="stylesheet" href="css/admin-nav.css">
     <link rel="stylesheet" href="css/admin-support.css">
     <link rel="stylesheet" href="css/admin-audit.css">
     <link rel="stylesheet" href="css/admin-suppliers.css">
     <link rel="stylesheet" href="css/admin-receipts.css">
     <link rel="stylesheet" href="css/admin-flash-sales.css">
+    <link rel="stylesheet" href="css/admin-vouchers.css">
     <link rel="stylesheet" href="css/order-payment.css">
     <link rel="stylesheet" href="css/admin-notifications.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -61,47 +63,65 @@
     <aside class="adm-sidebar" id="adm-sidebar">
         <nav class="adm-nav" aria-label="Điều hướng quản trị" data-i18n-aria="adm.navAria">
             <button type="button" class="adm-nav-item active" data-nav="dashboard" data-perm="dashboard:read" aria-current="page">
-                <i class="fa fa-tachometer" aria-hidden="true"></i> <span data-i18n="adm.dashboard">Dashboard</span>
+                <i class="fa fa-tachometer" aria-hidden="true"></i> <span data-i18n="adm.dashboard">Tổng quan</span>
             </button>
-            <button type="button" class="adm-nav-item" data-nav="products" data-perm="product:read">
-                <i class="fa fa-shopping-bag" aria-hidden="true"></i> <span data-i18n="adm.products">Sản phẩm</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="suppliers" data-perm="supplier:read" aria-controls="view-suppliers">
-                <i class="fa fa-truck" aria-hidden="true"></i> <span data-i18n="admSup.title">Nhà cung cấp</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="receipts" data-perm="receipt:read" aria-controls="view-receipts">
-                <i class="fa fa-archive" aria-hidden="true"></i> <span data-i18n="admRcp.title">Nhập kho</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="flashsales" data-perm="flash:read" aria-controls="view-flashsales">
-                <i class="fa fa-bolt" aria-hidden="true"></i> <span data-i18n="admFlash.title">Flash Sale</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="orders" data-perm="order:read">
-                <i class="fa fa-file-text-o" aria-hidden="true"></i> <span data-i18n="adm.orders">Hoá đơn</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="statistics" data-perm="dashboard:read">
-                <i class="fa fa-bar-chart" aria-hidden="true"></i> <span data-i18n="adm.statistics">Thống kê</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="users" data-perm="user:read">
-                <i class="fa fa-users" aria-hidden="true"></i> <span data-i18n="adm.users">Người dùng</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="reviews" data-perm="review:moderate" aria-controls="view-reviews">
-                <i class="fa fa-star-o" aria-hidden="true"></i> <span data-i18n="adm.reviews">Đánh giá</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="blacklist" data-perm="user:read">
-                <svg class="adm-nav-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <circle cx="12" cy="12" r="2.2"/>
-                    <path d="M12 12 L12 3.2 A8.8 8.8 0 0 1 19.6 7.6 Z"/>
-                    <path d="M12 12 L18.8 16.4 A8.8 8.8 0 0 1 8.8 20.2 Z"/>
-                    <path d="M12 12 L5.2 16.4 A8.8 8.8 0 0 1 5.2 7.6 Z"/>
-                </svg>
-                <span data-i18n="adm.blacklist">Danh sách Đen</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="feedback" data-perm="support:reply" aria-controls="view-feedback">
-                <i class="fa fa-comments-o" aria-hidden="true"></i> <span data-i18n="admSupport.title">Phản hồi của khách hàng</span>
-            </button>
-            <button type="button" class="adm-nav-item" data-nav="auditlog" data-perm="audit:read_admin|audit:read_customer" aria-controls="view-auditlog">
-                <i class="fa fa-history" aria-hidden="true"></i> <span data-i18n="admAudit.title">Nhật ký hoạt động</span>
-            </button>
+            <div class="adm-nav-group" role="group" aria-labelledby="adm-nav-g-products">
+                <p class="adm-nav-heading" id="adm-nav-g-products" data-i18n="adm.navGroupProducts">Quản lý sản phẩm</p>
+                <button type="button" class="adm-nav-item" data-nav="products" data-perm="product:read">
+                    <i class="fa fa-shopping-bag" aria-hidden="true"></i> <span data-i18n="adm.products">Sản phẩm</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="statistics" data-perm="dashboard:read">
+                    <i class="fa fa-bar-chart" aria-hidden="true"></i> <span data-i18n="adm.statistics">Thống kê</span>
+                </button>
+            </div>
+            <div class="adm-nav-group" role="group" aria-labelledby="adm-nav-g-orders">
+                <p class="adm-nav-heading" id="adm-nav-g-orders" data-i18n="adm.navGroupOrders">Quản lý đơn hàng</p>
+                <button type="button" class="adm-nav-item" data-nav="orders" data-perm="order:read">
+                    <i class="fa fa-file-text-o" aria-hidden="true"></i> <span data-i18n="adm.orders">Hoá đơn</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="blacklist" data-perm="user:read">
+                    <svg class="adm-nav-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <circle cx="12" cy="12" r="2.2"/>
+                        <path d="M12 12 L12 3.2 A8.8 8.8 0 0 1 19.6 7.6 Z"/>
+                        <path d="M12 12 L18.8 16.4 A8.8 8.8 0 0 1 8.8 20.2 Z"/>
+                        <path d="M12 12 L5.2 16.4 A8.8 8.8 0 0 1 5.2 7.6 Z"/>
+                    </svg>
+                    <span data-i18n="adm.blacklist">Danh sách Đen</span>
+                </button>
+            </div>
+            <div class="adm-nav-group" role="group" aria-labelledby="adm-nav-g-discounts">
+                <p class="adm-nav-heading" id="adm-nav-g-discounts" data-i18n="adm.navGroupDiscounts">Giảm giá</p>
+                <button type="button" class="adm-nav-item" data-nav="vouchers" data-perm="voucher:read" aria-controls="view-vouchers">
+                    <i class="fa fa-ticket" aria-hidden="true"></i> <span data-i18n="admVch.title">Mã giảm giá</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="flashsales" data-perm="flash:read" aria-controls="view-flashsales">
+                    <i class="fa fa-bolt" aria-hidden="true"></i> <span data-i18n="admFlash.title">Flash Sale</span>
+                </button>
+            </div>
+            <div class="adm-nav-group" role="group" aria-labelledby="adm-nav-g-users">
+                <p class="adm-nav-heading" id="adm-nav-g-users" data-i18n="adm.navGroupUsers">Người dùng</p>
+                <button type="button" class="adm-nav-item" data-nav="users" data-perm="user:read">
+                    <i class="fa fa-users" aria-hidden="true"></i> <span data-i18n="adm.users">Người dùng</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="feedback" data-perm="support:reply" aria-controls="view-feedback">
+                    <i class="fa fa-comments-o" aria-hidden="true"></i> <span data-i18n="admSupport.title">Phản hồi của khách hàng</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="reviews" data-perm="review:moderate" aria-controls="view-reviews">
+                    <i class="fa fa-star-o" aria-hidden="true"></i> <span data-i18n="adm.reviews">Đánh giá</span>
+                </button>
+            </div>
+            <div class="adm-nav-group" role="group" aria-labelledby="adm-nav-g-admin">
+                <p class="adm-nav-heading" id="adm-nav-g-admin" data-i18n="adm.navGroupAdmin">Admin</p>
+                <button type="button" class="adm-nav-item" data-nav="suppliers" data-perm="supplier:read" aria-controls="view-suppliers">
+                    <i class="fa fa-truck" aria-hidden="true"></i> <span data-i18n="admSup.title">Nhà cung cấp</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="receipts" data-perm="receipt:read" aria-controls="view-receipts">
+                    <i class="fa fa-archive" aria-hidden="true"></i> <span data-i18n="admRcp.title">Nhập kho</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="auditlog" data-perm="audit:read_admin|audit:read_customer" aria-controls="view-auditlog">
+                    <i class="fa fa-history" aria-hidden="true"></i> <span data-i18n="admAudit.title">Nhật ký hoạt động</span>
+                </button>
+            </div>
         </nav>
         <!-- User card dính đáy sidebar. Popup nằm SAU nút trong DOM để Tab đi thẳng vào
              các mục, nhưng CSS đặt nó hiện phía TRÊN card. Các mục do admin.js vẽ từ
@@ -115,7 +135,6 @@
                     <i class="fa fa-user"></i>
                 </span>
                 <span class="adm-user-name" id="adm-user-name"></span>
-                <span class="pill role-staff adm-user-role" id="adm-user-role" data-i18n="adm.roleStaff" hidden>Nhân viên</span>
                 <svg class="adm-user-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                      stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M5 6.5 8 3.5l3 3"/>
@@ -160,7 +179,7 @@
         <section id="view-dashboard">
             <div class="dash-header">
                 <div class="dash-header-left">
-                    <h1 class="dash-title" tabindex="-1" data-i18n="adm.dashboard">Dashboard</h1>
+                    <h1 class="dash-title" tabindex="-1" data-i18n="adm.dashboard">Tổng quan</h1>
                     <p class="dash-subtitle" id="dash-range">—</p>
                 </div>
                 <div class="dash-header-right">
@@ -429,6 +448,46 @@
                 <button type="button" id="fls-prev" data-i18n="adm.pgPrev">Trước</button>
                 <span id="fls-page" aria-live="polite"></span>
                 <button type="button" id="fls-next" data-i18n="adm.pgNext">Sau</button>
+            </div>
+        </section>
+
+        <section id="view-vouchers" style="display:none;" aria-labelledby="vch-title">
+            <h1 class="adm-page-title" tabindex="-1" id="vch-title" data-i18n="admVch.title">Mã giảm giá</h1>
+            <div class="sup-head">
+                <form class="adm-toolbar sup-filters" id="vch-search-form" role="search" novalidate>
+                    <div class="sup-filter">
+                        <label for="vch-q" data-i18n="admVch.searchLabel">Tìm kiếm</label>
+                        <input type="text" id="vch-q" maxlength="100" autocomplete="off" placeholder="Mã hoặc mô tả" data-i18n-ph="admVch.search">
+                    </div>
+                    <div class="sup-filter">
+                        <label for="vch-status" data-i18n="admVch.status">Trạng thái</label>
+                        <select id="vch-status">
+                            <option value="all" data-i18n="admVch.statusAll">Tất cả</option>
+                            <option value="active" data-i18n="admVch.statusActive">Đang áp dụng</option>
+                            <option value="inactive" data-i18n="admVch.statusInactive">Đã ngưng</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="adm-btn small" id="vch-search-btn" data-i18n="admVch.searchBtn">Tìm</button>
+                </form>
+                <button type="button" class="adm-btn small" id="vch-add" data-perm="voucher:write" aria-haspopup="dialog" aria-controls="vch-modal"><i class="fa fa-plus" aria-hidden="true"></i> <span data-i18n="admVch.add">Tạo mã giảm giá</span></button>
+            </div>
+            <div class="adm-table-wrap" tabindex="0" role="region" aria-labelledby="vch-title">
+                <table class="adm-table">
+                    <thead><tr>
+                        <th scope="col" data-i18n="admVch.thCode">Mã</th><th scope="col" data-i18n="admVch.thLabel">Mô tả</th>
+                        <th scope="col" data-i18n="admVch.thDiscount">Giảm</th><th scope="col" data-i18n="admVch.thConditions">Điều kiện</th>
+                        <th scope="col" data-i18n="admVch.thUsage">Lượt dùng</th><th scope="col" data-i18n="admVch.thStatus">Trạng thái</th>
+                        <th scope="col" data-i18n="admVch.thActions">Thao tác</th>
+                    </tr></thead>
+                    <tbody id="vch-body">
+                        <tr><td colspan="7" class="adm-loading" data-i18n="com.loading">Đang tải…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="adm-pager" id="vch-pager" hidden>
+                <button type="button" id="vch-prev" data-i18n="adm.pgPrev">Trước</button>
+                <span id="vch-page" aria-live="polite"></span>
+                <button type="button" id="vch-next" data-i18n="adm.pgNext">Sau</button>
             </div>
         </section>
 
@@ -831,7 +890,7 @@
                     </div>
                     <div class="fld">
                         <label data-i18n="adm.fSale">Giá sale (VND)</label>
-                        <input type="number" id="f-sale" min="0" step="1" placeholder="để trống nếu không giảm" data-i18n-ph="adm.salePh">
+                        <input type="number" id="f-sale" min="0" step="1">
                     </div>
                     <div class="fld">
                         <label data-i18n="adm.fStock">Tồn kho</label>
@@ -846,7 +905,7 @@
                 </div>
                 <div class="fld">
                     <label data-i18n="adm.fImages">Ảnh (mỗi dòng 1 đường dẫn)</label>
-                    <textarea id="f-images" placeholder="img/gc5.png&#10;img/gc6.png"></textarea>
+                    <textarea id="f-images" placeholder="img/ao1.png&#10;img/ao2.png"></textarea>
                     <div class="hint" data-i18n="adm.imgHint">Đường dẫn tương đối trong client/, mỗi ảnh 1 dòng (hoặc ngăn bằng dấu phẩy).</div>
                 </div>
                 <div class="fld">
@@ -1014,6 +1073,93 @@
             </div>
         </div>
     </div>
+    <div class="modal-backdrop" id="vch-modal" role="dialog" aria-modal="true" aria-labelledby="vch-modal-title">
+        <div class="modal-card vch-card">
+            <h3 id="vch-modal-title" data-i18n="admVch.modalAdd">Tạo mã giảm giá</h3>
+            <div class="modal-err" id="vch-modal-err" role="alert"></div>
+            <form id="vch-form" autocomplete="off" novalidate>
+                <div class="fld-row">
+                    <div class="fld">
+                        <label for="vch-f-code"><span data-i18n="admVch.f.code">Mã giảm giá</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="text" id="vch-f-code" maxlength="30" required aria-required="true" aria-describedby="vch-e-code" autocapitalize="characters" spellcheck="false">
+                        <p class="sup-field-err" id="vch-e-code" hidden></p>
+                    </div>
+                    <div class="fld">
+                        <label for="vch-f-percent_off"><span data-i18n="admVch.f.percent_off">% giảm</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="vch-f-percent_off" min="1" max="50" step="1" inputmode="numeric" required aria-required="true" aria-describedby="vch-e-percent_off">
+                        <p class="sup-field-err" id="vch-e-percent_off" hidden></p>
+                    </div>
+                </div>
+                <div class="fld">
+                    <label for="vch-f-label"><span data-i18n="admVch.f.label">Mô tả</span> <span class="req" aria-hidden="true">*</span></label>
+                    <input type="text" id="vch-f-label" maxlength="120" required aria-required="true" aria-describedby="vch-e-label">
+                    <p class="sup-field-err" id="vch-e-label" hidden></p>
+                </div>
+                <div class="fld-row">
+                    <div class="fld">
+                        <label for="vch-f-max_discount"><span data-i18n="admVch.f.max_discount">Giảm tối đa (VNĐ)</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="vch-f-max_discount" min="0" max="100000000" step="1" inputmode="numeric" required aria-required="true" aria-describedby="vch-e-max_discount">
+                        <p class="sup-field-err" id="vch-e-max_discount" hidden></p>
+                    </div>
+                    <div class="fld">
+                        <label for="vch-f-audience" data-i18n="admVch.f.audience">Đối tượng</label>
+                        <select id="vch-f-audience" aria-describedby="vch-e-audience">
+                            <option value="all" data-i18n="admVch.aud.all">Mọi khách</option>
+                            <option value="new" data-i18n="admVch.aud.new">Khách mới</option>
+                            <option value="returning" data-i18n="admVch.aud.returning">Khách đã mua</option>
+                        </select>
+                        <p class="sup-field-err" id="vch-e-audience" hidden></p>
+                    </div>
+                </div>
+                <div class="fld vch-items" role="group" aria-labelledby="vch-l-items">
+                    <span class="vch-group-label" id="vch-l-items"><span data-i18n="admVch.f.items">Số sản phẩm</span> <span class="req" aria-hidden="true">*</span></span>
+                    <div class="vch-range">
+                        <div class="vch-range-cell">
+                            <div class="vch-range-line">
+                                <label for="vch-f-min_items" data-i18n="admVch.f.itemsFrom">Từ</label>
+                                <input type="number" id="vch-f-min_items" min="0" max="999" step="1" inputmode="numeric" required aria-required="true" aria-describedby="vch-e-min_items">
+                            </div>
+                            <p class="sup-field-err" id="vch-e-min_items" hidden></p>
+                        </div>
+                        <div class="vch-range-cell">
+                            <div class="vch-range-line">
+                                <label for="vch-f-max_items" data-i18n="admVch.f.itemsTo">đến</label>
+                                <input type="number" id="vch-f-max_items" min="0" max="999" step="1" inputmode="numeric" required aria-required="true" aria-describedby="vch-e-max_items">
+                            </div>
+                            <p class="sup-field-err" id="vch-e-max_items" hidden></p>
+                        </div>
+                    </div>
+                </div>
+                <div class="fld-row">
+                    <div class="fld">
+                        <label for="vch-f-usage_limit"><span data-i18n="admVch.f.usage_limit">Tổng lượt dùng</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="vch-f-usage_limit" min="0" max="1000000" step="1" inputmode="numeric" required aria-required="true" aria-describedby="vch-e-usage_limit">
+                        <p class="sup-field-err" id="vch-e-usage_limit" hidden></p>
+                    </div>
+                    <div class="fld">
+                        <label for="vch-f-per_customer_limit"><span data-i18n="admVch.f.per_customer_limit">Lượt dùng mỗi khách</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="vch-f-per_customer_limit" min="0" max="1000000" step="1" inputmode="numeric" required aria-required="true" aria-describedby="vch-e-per_customer_limit">
+                        <p class="sup-field-err" id="vch-e-per_customer_limit" hidden></p>
+                    </div>
+                </div>
+            </form>
+            <div class="modal-foot">
+                <button type="button" class="adm-btn ghost small" id="vch-cancel" data-i18n="com.cancel">Hủy</button>
+                <button type="submit" form="vch-form" class="adm-btn small" id="vch-save" data-i18n="admVch.save">Lưu</button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop" id="vch-confirm" role="alertdialog" aria-modal="true" aria-labelledby="vch-confirm-title" aria-describedby="vch-confirm-msg" tabindex="-1">
+        <div class="modal-card">
+            <h3 id="vch-confirm-title" data-i18n="admVch.confirmStopTitle">Ngưng mã giảm giá?</h3>
+            <p id="vch-confirm-msg"></p>
+            <p class="modal-err sup-confirm-err" id="vch-confirm-err" role="alert"></p>
+            <div class="modal-foot">
+                <button type="button" class="adm-btn ghost small" id="vch-confirm-cancel" data-i18n="com.cancel">Hủy</button>
+                <button type="button" class="adm-btn small" id="vch-confirm-ok" data-i18n="admVch.stop">Ngưng</button>
+            </div>
+        </div>
+    </div>
     <div class="modal-backdrop" id="fls-modal" role="dialog" aria-modal="true" aria-labelledby="fls-modal-title">
         <div class="modal-card fls-card">
             <h3 id="fls-modal-title" data-i18n="admFlash.modalView">Chương trình Flash Sale</h3>
@@ -1059,7 +1205,12 @@
                 <div class="fld-row">
                     <div class="fld">
                         <label for="fls-f-start"><span data-i18n="admFlash.f.start">Giờ bắt đầu (giờ Việt Nam)</span> <span class="req" aria-hidden="true">*</span></label>
-                        <input type="datetime-local" id="fls-f-start" step="60" required aria-required="true" aria-describedby="fls-h-start fls-e-starts_at">
+                        <div class="fls-start">
+                            <input type="date" id="fls-f-start" required aria-required="true" aria-label="Ngày bắt đầu" data-i18n-aria="admFlash.f.startDate" aria-describedby="fls-h-start fls-e-starts_at">
+                            <input type="text" id="fls-f-start-h" class="fls-start-num" inputmode="numeric" maxlength="2" placeholder="HH" required aria-required="true" aria-label="Giờ (2 số, 00–23)" data-i18n-aria="admFlash.f.startHour" aria-describedby="fls-h-start fls-e-starts_at">
+                            <span class="fls-start-sep" aria-hidden="true">:</span>
+                            <input type="text" id="fls-f-start-m" class="fls-start-num" inputmode="numeric" maxlength="2" placeholder="mm" required aria-required="true" aria-label="Phút (2 số, 00–59)" data-i18n-aria="admFlash.f.startMinute" aria-describedby="fls-h-start fls-e-starts_at">
+                        </div>
                         <p class="hint" id="fls-h-start"></p>
                         <p class="sup-field-err" id="fls-e-starts_at" hidden></p>
                     </div>
@@ -1356,6 +1507,7 @@
     <script src="js/admin-suppliers.js"></script>
     <script src="js/admin-receipts.js"></script>
     <script src="js/admin-flash-sales.js"></script>
+    <script src="js/admin-vouchers.js"></script>
     <script src="js/account-details.js"></script>
     <script src="js/admin.js"></script>
     <script src="js/change-password.js"></script>

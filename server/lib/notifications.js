@@ -6,8 +6,8 @@ const { ALL_STATUSES } = require('./order-state');
 const { STEPS } = require('./shipping-state');
 const { hub } = require('./notification-events');
 
-const TYPES = Object.freeze(['order_status', 'order_shipping', 'review_new']);
-const CUSTOMER_TYPES = Object.freeze(['order_status', 'order_shipping']);
+const TYPES = Object.freeze(['order_status', 'order_shipping', 'review_new', 'voucher_new']);
+const CUSTOMER_TYPES = Object.freeze(['order_status', 'order_shipping', 'voucher_new']);
 const REVIEWER_TYPES = Object.freeze(['review_new']);
 const REVIEW_PERMISSION = 'review:moderate';
 const MAX_DATA_LENGTH = 1000;
@@ -27,6 +27,9 @@ const isOrderCode = value => typeof value === 'string' && value.length >= 1 && v
 const isOrderStatus = value => typeof value === 'string' && ALL_STATUSES.includes(value);
 const isShippingStatus = value => typeof value === 'string' && (STEPS.includes(value) || value === 'cancelled');
 const isRating = value => Number.isInteger(value) && value >= 1 && value <= 5;
+const isVoucherCode = value => typeof value === 'string' && /^[A-Z0-9]{3,30}$/.test(value);
+const isPercentOff = value => Number.isInteger(value) && value >= 1 && value <= 50;
+const isMaxDiscount = value => value === null || isPositiveInteger(value);
 
 const SCHEMAS = Object.freeze({
   order_status: Object.freeze({
@@ -41,6 +44,11 @@ const SCHEMAS = Object.freeze({
   review_new: Object.freeze({
     productId: isPositiveInteger,
     rating: isRating,
+  }),
+  voucher_new: Object.freeze({
+    code: isVoucherCode,
+    percentOff: isPercentOff,
+    maxDiscount: isMaxDiscount,
   }),
 });
 
@@ -171,6 +179,25 @@ async function createForReviewers(tx, { refId, data } = {}) {
   return { userIds };
 }
 
+async function createForCustomers(tx, { refId, data } = {}) {
+  const type = 'voucher_new';
+  const json = serialize(type, data);
+  const ref = checkRef(refId);
+  const result = await new sql.Request(tx)
+    .input('type', sql.VarChar(30), type)
+    .input('ref', sql.BigInt, ref)
+    .input('data', sql.NVarChar(MAX_DATA_LENGTH), json)
+    .input('role', sql.VarChar(20), 'customer')
+    .query(`INSERT INTO dbo.notifications (user_id, type, ref_id, data)
+      OUTPUT INSERTED.user_id
+      SELECT u.id, @type, @ref, @data
+      FROM dbo.users u
+      WHERE u.role = @role;`);
+  const userIds = result.recordset.map(row => row.user_id);
+  if (userIds.length) publishAfterCommit(tx, userIds);
+  return { userIds };
+}
+
 async function list(pool, user, options = {}) {
   checkActor(user);
   const opts = options === null || typeof options !== 'object' ? {} : options;
@@ -280,5 +307,5 @@ async function removeForRef(tx, types, refId) {
 
 module.exports = {
   NotificationError, TYPES, MAX_DATA_LENGTH,
-  visibleTypes, createForUser, createForReviewers, list, unreadCount, markRead, markAllRead, removeForRef,
+  visibleTypes, createForUser, createForReviewers, createForCustomers, list, unreadCount, markRead, markAllRead, removeForRef,
 };

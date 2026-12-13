@@ -28,6 +28,7 @@ function setup(url, product, related) {
   });
   const addBtn = El('button');
   doc._qs['.pd-add'] = addBtn;
+  doc._qs['.pd-related'] = El('div');
   doc._qs['.pd-size-head'] = El('div');
   doc._qs['.sg-table thead tr'] = El('tr');
   doc._qs['.sg-table tbody'] = El('tbody');
@@ -43,6 +44,8 @@ function setup(url, product, related) {
         log.push(['fetch', u]);
         const isDetail = /\/api\/products\/\d+$/.test(u);
         if (isDetail && product === 404) return Promise.resolve({ ok: false, status: 404 });
+        if (!isDetail && related === 'offline') return Promise.reject(new Error('offline'));
+        if (!isDetail && related === 500) return Promise.resolve({ ok: false, status: 500 });
         return Promise.resolve({ ok: true, status: 200,
           json: function () { return Promise.resolve(isDetail ? product : (related || [])); } });
       },
@@ -131,6 +134,28 @@ const g = (r, id) => r.doc.getElementById(id);
   check('related khong co anh -> placeholder chu, khong anh gay',
     /pd-related-placeholder/.test(g(relatedNoImage, 'pd-related-list').innerHTML) &&
     !/img\/breeze\.png/.test(g(relatedNoImage, 'pd-related-list').innerHTML));
+
+  const section = (x) => x.doc._qs['.pd-related'];
+  eq('co san pham lien quan -> hien muc Co the ban thich', section(r).hidden, false);
+  const listTag = productView.match(/<ul class="products" id="pd-related-list">([\s\S]*?)<\/ul>/);
+  eq('danh sach lien quan trong trang ban dau rong', listTag && listTag[1], '');
+  check('tieu de nam trong muc bi an',
+    /<div class="pd-wrap pd-related">[\s\S]*data-i18n="pd\.youMayLike"[\s\S]*id="pd-related-list"/.test(productView));
+  for (const [label, list] of [['rong', []], ['chi co chinh san pham dang xem', [P]], ['API loi 500', 500], ['mat mang', 'offline']]) {
+    const none = setup('?id=5', P, list);
+    eq('lien quan ' + label + ' -> an muc khi chua tai xong', section(none).hidden, true);
+    await wait();
+    eq('lien quan ' + label + ' -> van an sau khi tai', [section(none).hidden, g(none, 'pd-related-list').innerHTML], [true, '']);
+  }
+  const noCategory = setup('?id=5', { ...P, category_slug: null }, RELATED); await wait();
+  eq('san pham khong co danh muc -> an muc lien quan', section(noCategory).hidden, true);
+  for (const [label, url, product] of [['khong co ?id', '', P], ['API 404', '?id=99', 404]]) {
+    const missing = setup(url, product, RELATED); await wait();
+    eq(label + ' -> an muc lien quan', section(missing).hidden, true);
+  }
+  const refreshed = setup('?id=5', P, RELATED.slice()); await wait();
+  refreshed.doc.fire('flashsale:start'); await wait();
+  eq('doi vong flash -> muc lien quan van hien', section(refreshed).hidden, false);
 
   let gallery = setup('?id=5', P); await wait();
   g(gallery, 'pd-thumbs').children[1].click();

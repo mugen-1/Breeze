@@ -308,7 +308,6 @@
                             <span id="co-oi-ship">—</span>
                         </div>
 
-                        <!-- Voucher / mã giảm giá — dòng "Giảm giá" vừa hiện số giảm vừa là NÚT mở/đóng panel. Hành vi ở js/voucher.js -->
                         <div class="co-oi-voucher" id="voucher-block" data-state="collapsed">
                             <button type="button" class="co-oi-row voucher-line" id="voucher-line"
                                     aria-expanded="false" aria-controls="voucher-panel">
@@ -336,6 +335,12 @@
                                     <button type="button" class="voucher-chip-remove" id="voucher-remove"
                                             aria-label="Xoá mã giảm giá" data-i18n-aria="co.voucherRemove">✕</button>
                                 </span>
+                            </div>
+
+                            <div class="voucher-list-box" id="voucher-list-box" role="group" aria-labelledby="voucher-list-title" hidden>
+                                <p class="voucher-label" id="voucher-list-title" data-i18n="co.vlTitle">Mã đang có</p>
+                                <p class="voucher-list-msg" id="voucher-list-msg" role="status" aria-live="polite"></p>
+                                <ul class="voucher-list" id="voucher-list"></ul>
                             </div>
                         </div>
 

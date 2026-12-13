@@ -116,7 +116,7 @@ const lastCall = r => r.calls[r.calls.length - 1];
     /suppliers: 'view-suppliers'/.test(adminJs) && /t === 'suppliers' && window\.BreezeAdminSuppliers\) window\.BreezeAdminSuppliers\.load\(1, _perms\.slice\(\)\)/.test(adminJs)
     && /which !== 'panel' && window\.BreezeAdminSuppliers\) window\.BreezeAdminSuppliers\.reset\(\)/.test(adminJs));
   const NAV = [...html.matchAll(/data-nav="([a-z]+)"(?: data-perm="([a-z_:|]+)")?/g)].map(m => [m[1], m[2] || null]);
-  eq('mục menu Nhà cung cấp ngay sau Sản phẩm, cần supplier:read', NAV.slice(1, 3), [['products', 'product:read'], ['suppliers', 'supplier:read']]);
+  eq('mục menu Nhà cung cấp đứng đầu nhóm Admin, ngay sau Đánh giá, cần supplier:read', NAV.slice(9, 11), [['reviews', 'review:moderate'], ['suppliers', 'supplier:read']]);
 
   // ---- 3. i18n: mọi khoá admSup.* đang dùng có đủ VI + EN, placeholder giống nhau ----
   const UI = r.i18n.UI;

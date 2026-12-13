@@ -159,8 +159,8 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
 
   const ids = [...src.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]);
   eq('mọi id script dùng có trong admin.html', [...new Set(ids)].filter(id => !html.includes('id="' + id + '"')), []);
-  check('menu: Flash Sale NGAY DƯỚI Nhập kho, data-perm flash:read, aria-controls, icon fa-bolt aria-hidden',
-    /data-nav="receipts"[\s\S]*?<\/button>\s*<button type="button" class="adm-nav-item" data-nav="flashsales" data-perm="flash:read" aria-controls="view-flashsales">\s*<i class="fa fa-bolt" aria-hidden="true"><\/i> <span data-i18n="admFlash.title">/.test(html));
+  check('menu: Flash Sale ngay dưới Mã giảm giá trong nhóm Giảm giá, data-perm flash:read, aria-controls, icon fa-bolt aria-hidden',
+    /data-nav="vouchers"[\s\S]*?<\/button>\s*<button type="button" class="adm-nav-item" data-nav="flashsales" data-perm="flash:read" aria-controls="view-flashsales">\s*<i class="fa fa-bolt" aria-hidden="true"><\/i> <span data-i18n="admFlash.title">/.test(html));
   check('section ẩn mặc định, có h1 tabindex=-1, nhãn cho ô tìm / ô trạng thái',
     /<section id="view-flashsales" style="display:none;" aria-labelledby="fls-title">/.test(html)
     && /<h1 class="adm-page-title" tabindex="-1" id="fls-title"/.test(html)
@@ -540,6 +540,13 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   eq('startError theo mốc giờ truyền vào', ['', 'abc', '2026-12-10T09:50:30', '2026-12-10T09:20', '2026-12-10T09:21', '2026-12-10T10:20', '2026-12-10T10:21']
     .map(v => FU.startError(v, now0)), ['admFlash.err.timeRequired', 'admFlash.err.time', 'admFlash.err.startWholeMinute', 'admFlash.err.startNotFuture',
     null, null, 'admFlash.err.startTooFar']);
+  eq('joinStart: ngày + giờ 2 số + phút 2 số, 24h', [['2026-12-10', '16', '06'], ['2026-12-10', '01', '05'], ['2026-12-10', '00', '00'],
+    ['', '16', '06'], ['2026-12-10', '', '06'], ['2026-12-10', '16', ''], ['2026-12-10', '1', '05'], ['2026-12-10', '01', '5'],
+    ['2026-12-10', '1a', '05'], ['2026-12-10', '24', '00'], ['2026-12-10', '23', '60'], [null, null, null]].map(a => FU.joinStart(...a)),
+  [{ raw: '2026-12-10T16:06', error: null }, { raw: '2026-12-10T01:05', error: null }, { raw: '2026-12-10T00:00', error: null },
+    { raw: '', error: 'admFlash.err.timeRequired' }, { raw: '', error: 'admFlash.err.timeRequired' }, { raw: '', error: 'admFlash.err.timeRequired' },
+    { raw: '', error: 'admFlash.err.timeTwoDigits' }, { raw: '', error: 'admFlash.err.timeTwoDigits' }, { raw: '', error: 'admFlash.err.timeTwoDigits' },
+    { raw: '', error: 'admFlash.err.time' }, { raw: '', error: 'admFlash.err.time' }, { raw: '', error: 'admFlash.err.timeRequired' }]);
   eq('filterEligible: theo mã đúng hoặc tên VI / EN, tối đa 20', [FU.filterEligible(ELIG, '13').map(p => p.id), FU.filterEligible(ELIG, 'shoes').map(p => p.id),
     FU.filterEligible(ELIG, '').length, FU.filterEligible(ELIG.concat(ELIG, ELIG), 'sản phẩm').length], [[13], [13], 0, 20]);
   eq('tên mặc định', FU.DEFAULT_NAME, 'Black Friday');
@@ -557,11 +564,16 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   const rowErr = (x, i) => findAll(formLines(x)[i], n => n.className === 'rcp-row-err').map(n => n.textContent);
   const typePrice = (x, i, v) => { const inp = priceIn(x, i); inp.value = v; inp.fire('input'); };
   const setVal = (x, id, v) => { x.get(id).value = v; x.get(id).fire('input'); };
+  const START_IDS = ['fls-f-start', 'fls-f-start-h', 'fls-f-start-m'];
+  const setStart = (x, v) => { const s = String(v); setVal(x, START_IDS[0], s.slice(0, 10)); setVal(x, START_IDS[1], s.slice(11, 13));
+    setVal(x, START_IDS[2], s.slice(14, 16)); };
+  const startVals = x => START_IDS.map(id => x.get(id).value);
+  const startAttr = (x, name) => START_IDS.map(id => name === 'disabled' ? x.get(id).disabled : x.get(id).getAttribute(name));
   const fieldErr = (x, f) => x.get('fls-e-' + f).hidden ? null : x.get('fls-e-' + f).textContent;
   const allFieldErrs = x => ['name', 'starts_at', 'duration_min', 'items'].map(f => fieldErr(x, f));
   const writes = x => x.calls.filter(c => c.method === 'POST' || c.method === 'PUT');
   const send = async x => { x.get('fls-form').fire('submit'); await wait(); await wait(); };
-  const INPUTS = ['fls-f-name', 'fls-f-start', 'fls-f-duration', 'fls-product-q', 'fls-editor-err', 'fls-editor-cancel'];
+  const INPUTS = ['fls-f-name', 'fls-f-start', 'fls-f-start-h', 'fls-f-start-m', 'fls-f-duration', 'fls-product-q', 'fls-editor-err', 'fls-editor-cancel'];
   const unfocus = x => INPUTS.forEach(id => { x.get(id)._focused = false; });
   const focused = x => INPUTS.filter(id => x.get(id)._focused);
   const genErr = x => x.get('fls-editor-err').style.display === 'block' ? x.get('fls-editor-err').textContent : null;
@@ -591,16 +603,34 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   const filtered = '/api/admin/flash-sales?page=2&limit=20&status=scheduled&q=Sale';
   eq('đang ở trang 2 có bộ lọc', lastUrl(f), filtered);
   f.get('fls-add').click(); f.get('fls-add').click(); await wait();
-  eq('Tạo: mở form, tiêu đề, điền sẵn "Black Friday", giờ / thời lượng trống, focus ô tên, 1 GET sản phẩm Khuyến Mãi', [isOpen(f),
-    f.get('fls-editor-title').textContent, f.get('fls-f-name').value, f.get('fls-f-start').value, f.get('fls-f-duration').value,
+  eq('Tạo: mở form, tiêu đề, điền sẵn "Black Friday", ngày hôm nay theo giờ server, giờ / phút / thời lượng trống, focus ô tên, 1 GET sản phẩm Khuyến Mãi', [isOpen(f),
+    f.get('fls-editor-title').textContent, f.get('fls-f-name').value, startVals(f), f.get('fls-f-duration').value,
     !!f.get('fls-f-name')._focused, f.calls.filter(c => c.url === '/api/admin/flash-sales/eligible-products').length, f.get('fls-form').hidden,
     f.get('fls-editor-loading').hidden, genErr(f)],
-  [true, 'Tạo chương trình Flash Sale', 'Black Friday', '', '', true, 1, false, true, null]);
-  eq('giờ bắt đầu: gợi ý, mở khoá, min / max theo giờ server, không có dòng "áp dụng từ"', [f.get('fls-h-start').textContent,
-    f.get('fls-f-start').disabled, f.get('fls-f-start').getAttribute('min'), f.get('fls-f-start').getAttribute('max'), f.get('fls-h-effective').hidden],
-  ['Trong vòng 60 phút tới (giờ Việt Nam)', false, '2026-12-10T09:21', '2026-12-10T10:20', true]);
+  [true, 'Tạo chương trình Flash Sale', 'Black Friday', ['2026-12-10', '', ''], '', true, 1, false, true, null]);
+  eq('giờ bắt đầu: gợi ý, mở khoá 3 ô, min / max ô ngày theo giờ server, không có dòng "áp dụng từ"', [f.get('fls-h-start').textContent,
+    startAttr(f, 'disabled'), f.get('fls-f-start').getAttribute('min'), f.get('fls-f-start').getAttribute('max'), f.get('fls-h-effective').hidden],
+  ['Trong vòng 60 phút tới (giờ Việt Nam)', [false, false, false], '2026-12-10', '2026-12-10', true]);
+  eq('ô ngày type=date (không có phần chọn giờ); ô giờ / phút là ô chữ 2 ký tự, bàn phím số, có nhãn', [/<input type="date" id="fls-f-start" /.test(html),
+    html.includes('datetime-local'), START_IDS.slice(1).map(id => new RegExp('<input type="text" id="' + id + '" class="fls-start-num" inputmode="numeric" maxlength="2" ').test(html)),
+    START_IDS.map(id => new RegExp('id="' + id + '"[^>]*aria-describedby="fls-h-start fls-e-starts_at"').test(html))],
+  [true, false, [true, true], [true, true, true]]);
   check('chưa đủ giờ / thời lượng -> ẩn dòng xem trước', f.get('fls-h-preview').hidden);
-  setVal(f, 'fls-f-start', '2026-12-10T09:50'); setVal(f, 'fls-f-duration', '30');
+  setVal(f, 'fls-f-start-h', 'a1b6x'); setVal(f, 'fls-f-start-m', '0-6:9');
+  eq('ô giờ / phút: chỉ giữ chữ số, tối đa 2 số', [f.get('fls-f-start-h').value, f.get('fls-f-start-m').value], ['16', '06']);
+  setVal(f, 'fls-f-duration', '30');
+  eq('gõ 16:06 (24h) -> xem trước 16:06', f.get('fls-h-preview').textContent, 'Black Friday chạy 16:06–16:36' + PREVIEW_TAIL);
+  setVal(f, 'fls-f-start-h', '9');
+  check('giờ 1 số -> ẩn dòng xem trước', f.get('fls-h-preview').hidden);
+  f.get('fls-f-start-m')._focused = false; f.doc.activeElement = f.get('fls-f-start-h');
+  setVal(f, 'fls-f-start-h', '10');
+  const jumped = !!f.get('fls-f-start-m')._focused;
+  f.get('fls-f-start-m')._focused = false; f.doc.activeElement = f.get('fls-f-start-m');
+  setVal(f, 'fls-f-start-h', '11');
+  eq('gõ đủ 2 số giờ khi đang ở ô giờ -> nhảy sang ô phút; giá trị gán khi không ở ô giờ -> không nhảy', [jumped, !!f.get('fls-f-start-m')._focused], [true, false]);
+  f.doc.activeElement = null;
+  setVal(f, 'fls-f-duration', '');
+  setStart(f, '2026-12-10T09:50'); setVal(f, 'fls-f-duration', '30');
   eq('dòng xem trước', [f.get('fls-h-preview').hidden, f.get('fls-h-preview').textContent], [false, 'Black Friday chạy 09:50–10:20' + PREVIEW_TAIL]);
   setVal(f, 'fls-f-name', XSS);
   eq('xem trước: tên XSS chỉ là chữ', [f.get('fls-h-preview').textContent, f.get('fls-h-preview').children.length], [XSS + ' chạy 09:50–10:20' + PREVIEW_TAIL, 0]);
@@ -629,28 +659,34 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   typePrice(f, 0, '85.000');
   eq('giá có dấu chấm hàng nghìn', pctOf(f)[0], '-39%');
 
-  setVal(f, 'fls-f-name', '   '); setVal(f, 'fls-f-start', '2026-12-10T10:21'); setVal(f, 'fls-f-duration', '14');
+  setVal(f, 'fls-f-name', '   '); setStart(f, '2026-12-10T10:21'); setVal(f, 'fls-f-duration', '14');
   typePrice(f, 0, '140000'); typePrice(f, 1, '');
   unfocus(f);
   await send(f);
   eq('lỗi phía máy: không gửi, lỗi dưới từng ô + từng dòng, focus ô đầu tiên lỗi', [writes(f).length, allFieldErrs(f), rowErr(f, 0), rowErr(f, 1),
-    focused(f), f.get('fls-f-name').getAttribute('aria-invalid'), f.get('fls-f-start').getAttribute('aria-invalid'), priceIn(f, 0).getAttribute('aria-invalid')],
+    focused(f), f.get('fls-f-name').getAttribute('aria-invalid'), startAttr(f, 'aria-invalid'), priceIn(f, 0).getAttribute('aria-invalid')],
   [0, ['Tên chương trình từ 1 đến 120 ký tự.', 'Giờ bắt đầu chỉ được trong vòng 60 phút tới.', 'Thời lượng phải là số phút nguyên từ 15 đến 60.', null],
-    ['Giá flash phải thấp hơn giá gốc.'], ['Nhập giá flash là số nguyên dương.'], ['fls-f-name'], 'true', 'true', 'true']);
+    ['Giá flash phải thấp hơn giá gốc.'], ['Nhập giá flash là số nguyên dương.'], ['fls-f-name'], 'true', ['true', 'true', 'true'], 'true']);
   setVal(f, 'fls-f-name', 'x'.repeat(121));
   await send(f);
   eq('tên 121 ký tự -> lỗi tên', fieldErr(f, 'name'), 'Tên chương trình từ 1 đến 120 ký tự.');
   setVal(f, 'fls-f-name', 'Black Friday'); setVal(f, 'fls-f-duration', '30'); typePrice(f, 0, '100000'); typePrice(f, 1, '99000');
-  for (const [v, text] of [['', 'Vui lòng chọn ngày giờ.'], ['abc', 'Thời gian không hợp lệ.'], ['2026-12-10T09:50:30', 'Giờ bắt đầu phải tròn phút.'],
-    ['2026-12-10T09:20', 'Giờ bắt đầu phải sau thời điểm hiện tại.'], ['2026-12-10T08:00', 'Giờ bắt đầu phải sau thời điểm hiện tại.'],
-    ['2026-12-10T10:21', 'Giờ bắt đầu chỉ được trong vòng 60 phút tới.']]) {
-    setVal(f, 'fls-f-start', v); unfocus(f);
+  const TWO = 'Giờ và phút phải gõ đủ 2 số, ví dụ 01:05.';
+  for (const [d, h, m, text, focus] of [['', '', '', 'Vui lòng chọn ngày giờ.', 'fls-f-start'],
+    ['', '09', '50', 'Vui lòng chọn ngày giờ.', 'fls-f-start'], ['2026-12-10', '', '', 'Vui lòng chọn ngày giờ.', 'fls-f-start-h'],
+    ['2026-12-10', '09', '', 'Vui lòng chọn ngày giờ.', 'fls-f-start-m'], ['2026-12-10', '9', '50', TWO, 'fls-f-start-h'],
+    ['2026-12-10', '09', '5', TWO, 'fls-f-start-m'], ['2026-12-10', '24', '00', 'Thời gian không hợp lệ.', 'fls-f-start-h'],
+    ['2026-12-10', '09', '60', 'Thời gian không hợp lệ.', 'fls-f-start-m'], ['2026-02-30', '10', '00', 'Thời gian không hợp lệ.', 'fls-f-start-h'],
+    ['2026-12-10', '09', '20', 'Giờ bắt đầu phải sau thời điểm hiện tại.', 'fls-f-start-h'],
+    ['2026-12-10', '08', '00', 'Giờ bắt đầu phải sau thời điểm hiện tại.', 'fls-f-start-h'],
+    ['2026-12-10', '10', '21', 'Giờ bắt đầu chỉ được trong vòng 60 phút tới.', 'fls-f-start-h']]) {
+    setVal(f, 'fls-f-start', d); setVal(f, 'fls-f-start-h', h); setVal(f, 'fls-f-start-m', m); unfocus(f);
     await send(f);
-    eq('giờ bắt đầu "' + v + '" -> lỗi dưới ô giờ, focus ô giờ, không gửi', [allFieldErrs(f), focused(f), writes(f).length],
-      [[null, text, null, null], ['fls-f-start'], 0]);
+    eq('giờ bắt đầu ngày "' + d + '" giờ "' + h + '" phút "' + m + '" -> lỗi dưới ô giờ, focus ' + focus + ', không gửi',
+      [allFieldErrs(f), focused(f), writes(f).length], [[null, text, null, null], [focus], 0]);
   }
   for (const v of ['15.5', 'abc', '', '0', '90']) {
-    setVal(f, 'fls-f-start', '2026-12-10T09:50'); setVal(f, 'fls-f-duration', v); unfocus(f);
+    setStart(f, '2026-12-10T09:50'); setVal(f, 'fls-f-duration', v); unfocus(f);
     await send(f);
     eq('thời lượng "' + v + '" -> lỗi dưới ô thời lượng, focus', [allFieldErrs(f), focused(f), writes(f).length],
       [[null, null, 'Thời lượng phải là số phút nguyên từ 15 đến 60.', null], ['fls-f-duration'], 0]);
@@ -667,8 +703,8 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
       items: [{ product_id: 13, flash_price: 100000 }, { product_id: 10, flash_price: 99000 }] }]);
   check('body không có ends_at', !('ends_at' in writes(f)[0].body));
   eq('đang gửi: nút Lưu khoá "Đang lưu…", Hủy khoá, ô nhập + nút xoá dòng khoá', [f.get('fls-editor-save').disabled, f.get('fls-editor-save').textContent,
-    f.get('fls-editor-cancel').disabled, f.get('fls-f-name').disabled, f.get('fls-f-start').disabled, f.get('fls-f-duration').disabled,
-    f.get('fls-product-q').disabled, priceIn(f, 0).disabled, remover(f, 0).disabled], [true, 'Đang lưu…', true, true, true, true, true, true, true]);
+    f.get('fls-editor-cancel').disabled, f.get('fls-f-name').disabled, startAttr(f, 'disabled'), f.get('fls-f-duration').disabled,
+    f.get('fls-product-q').disabled, priceIn(f, 0).disabled, remover(f, 0).disabled], [true, 'Đang lưu…', true, true, [true, true, true], true, true, true, true]);
   f.get('fls-editor').fire('keydown', { key: 'Escape' }); f.get('fls-editor-cancel').click();
   f.get('fls-editor').fire('click', { target: f.get('fls-editor') });
   remover(f, 0).click();
@@ -679,8 +715,8 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
 
   f.respond(api({ paged: true }));
   f.get('fls-add').click(); await wait();
-  eq('mở lại form Tạo: sạch (tên mặc định, không dòng, không lỗi)', [f.get('fls-f-name').value, f.get('fls-f-start').value, lineIds(f), allFieldErrs(f),
-    genErr(f)], ['Black Friday', '', [], [null, null, null, null], null]);
+  eq('mở lại form Tạo: sạch (tên mặc định, ngày hôm nay, giờ / phút trống, không dòng, không lỗi)', [f.get('fls-f-name').value, startVals(f), lineIds(f),
+    allFieldErrs(f), genErr(f)], ['Black Friday', ['2026-12-10', '', ''], [], [null, null, null, null], null]);
   search(f, 'sản phẩm');
   eq('tìm theo tên: 11 kết quả', results(f).length, 11);
   [20, 21, 22, 23, 24, 25, 26, 27, 28].forEach(id => pick(f, id));
@@ -701,7 +737,7 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   eq('Esc đóng form, không gửi, trả focus về nút Tạo', [isOpen(f), writes(f).length, !!f.get('fls-add')._focused], [false, 1, true]);
   f.get('fls-add').click(); await wait();
   unfocus(f);
-  setVal(f, 'fls-f-start', '2026-12-10T09:50'); setVal(f, 'fls-f-duration', '30');
+  setStart(f, '2026-12-10T09:50'); setVal(f, 'fls-f-duration', '30');
   await send(f);
   eq('không có dòng nào -> lỗi sản phẩm, focus ô tìm', [allFieldErrs(f), focused(f), writes(f).length],
     [[null, null, null, 'Chọn ít nhất 1 sản phẩm Khuyến Mãi.'], ['fls-product-q'], 1]);
@@ -710,10 +746,10 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   typePrice(f, 0, '100000');
 
   for (const [code, field, text, focus] of [
-    ['FLASH_SALE_START_TOO_FAR', 'starts_at', 'Giờ bắt đầu chỉ được trong vòng 60 phút tới.', 'fls-f-start'],
-    ['FLASH_SALE_START_NOT_WHOLE_MINUTE', 'starts_at', 'Giờ bắt đầu phải tròn phút.', 'fls-f-start'],
-    ['FLASH_SALE_START_NOT_FUTURE', 'starts_at', 'Giờ bắt đầu phải sau thời điểm hiện tại.', 'fls-f-start'],
-    ['FLASH_SALE_INVALID_TIME', 'starts_at', 'Thời gian không hợp lệ.', 'fls-f-start'],
+    ['FLASH_SALE_START_TOO_FAR', 'starts_at', 'Giờ bắt đầu chỉ được trong vòng 60 phút tới.', 'fls-f-start-h'],
+    ['FLASH_SALE_START_NOT_WHOLE_MINUTE', 'starts_at', 'Giờ bắt đầu phải tròn phút.', 'fls-f-start-h'],
+    ['FLASH_SALE_START_NOT_FUTURE', 'starts_at', 'Giờ bắt đầu phải sau thời điểm hiện tại.', 'fls-f-start-h'],
+    ['FLASH_SALE_INVALID_TIME', 'starts_at', 'Thời gian không hợp lệ.', 'fls-f-start-h'],
     ['FLASH_SALE_INVALID_NAME', 'name', 'Tên chương trình từ 1 đến 120 ký tự.', 'fls-f-name'],
     ['FLASH_SALE_INVALID_DURATION', 'duration_min', 'Thời lượng phải là số phút nguyên từ 15 đến 60.', 'fls-f-duration'],
     ['FLASH_SALE_INVALID_ITEMS', 'items', 'Chương trình Flash Sale phải có từ 1 đến 10 sản phẩm.', 'fls-product-q'],
@@ -811,15 +847,15 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
     const z = setup({ globals: { Date: SkewDate } });
     await z.api.load(1, ADMIN); await wait();
     z.get('fls-add').click(); await wait();
-    eq(label + ': min / max ô giờ theo giờ server', [z.get('fls-f-start').getAttribute('min'), z.get('fls-f-start').getAttribute('max')],
-      ['2026-12-10T09:21', '2026-12-10T10:20']);
+    eq(label + ': ngày điền sẵn + min / max ô ngày theo giờ server', [z.get('fls-f-start').value, z.get('fls-f-start').getAttribute('min'),
+      z.get('fls-f-start').getAttribute('max')], ['2026-12-10', '2026-12-10', '2026-12-10']);
     setVal(z, 'fls-f-duration', '30'); search(z, '13'); pick(z, 13); typePrice(z, 0, '100000');
     for (const [v, text] of [['2026-12-10T09:20', 'Giờ bắt đầu phải sau thời điểm hiện tại.'], ['2026-12-10T10:21', 'Giờ bắt đầu chỉ được trong vòng 60 phút tới.']]) {
-      setVal(z, 'fls-f-start', v);
+      setStart(z, v);
       await send(z);
       eq(label + ': "' + v + '" bị chặn theo giờ server', [fieldErr(z, 'starts_at'), writes(z).length], [text, 0]);
     }
-    setVal(z, 'fls-f-start', '2026-12-10T10:20');
+    setStart(z, '2026-12-10T10:20');
     eq(label + ': xem trước theo giờ VN', z.get('fls-h-preview').textContent, 'Black Friday chạy 10:20–10:50' + PREVIEW_TAIL);
     await send(z);
     eq(label + ': mép trên (now + 60 phút) được gửi, giờ VN nguyên văn', writes(z).map(c => c.body.starts_at), ['2026-12-10T10:20']);
@@ -842,12 +878,12 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   await send(e);
   eq('đang tải: bấm Lưu không gửi', writes(e).length, 0);
   releaseEdit(); await wait();
-  eq('chưa chạy: hiện bản 1, giờ bắt đầu sửa được (giờ VN), không có dòng "áp dụng từ"', [e.get('fls-f-name').value, e.get('fls-f-start').value,
-    e.get('fls-f-start').disabled, e.get('fls-h-start').textContent, e.get('fls-f-duration').value, lineIds(e), formLines(e).map((n, i) => priceIn(e, i).value),
+  eq('chưa chạy: hiện bản 1, giờ bắt đầu sửa được (giờ VN), không có dòng "áp dụng từ"', [e.get('fls-f-name').value, startVals(e),
+    startAttr(e, 'disabled'), e.get('fls-h-start').textContent, e.get('fls-f-duration').value, lineIds(e), formLines(e).map((n, i) => priceIn(e, i).value),
     e.get('fls-h-effective').hidden, e.get('fls-form').hidden, !!e.get('fls-f-name')._focused],
-  ['Sale ' + XSS, '2026-12-10T09:40', false, 'Trong vòng 60 phút tới (giờ Việt Nam)', '30', [10, 13], ['99000', '70000'], true, false, true]);
-  eq('mở Sửa sau 10 phút: min / max ô giờ theo giờ server của lần tải chi tiết', [e.get('fls-f-start').getAttribute('min'), e.get('fls-f-start').getAttribute('max')],
-    ['2026-12-10T09:31', '2026-12-10T10:30']);
+  ['Sale ' + XSS, ['2026-12-10', '09', '40'], [false, false, false], 'Trong vòng 60 phút tới (giờ Việt Nam)', '30', [10, 13], ['99000', '70000'], true, false, true]);
+  eq('mở Sửa sau 10 phút: min / max ô ngày theo giờ server của lần tải chi tiết', [e.get('fls-f-start').getAttribute('min'), e.get('fls-f-start').getAttribute('max')],
+    ['2026-12-10', '2026-12-10']);
   eq('xem trước khi sửa chương trình chưa chạy', e.get('fls-h-preview').textContent, 'Sale ' + XSS + ' chạy 09:40–10:10' + PREVIEW_TAIL);
   await send(e);
   eq('PUT chưa chạy: có starts_at', [writes(e).map(c => c.method + ' ' + c.url), writes(e)[0].body], [['PUT /api/admin/flash-sales/1'],
@@ -859,9 +895,9 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   editBtn.click(); await wait(); await wait();
   eq('đang chạy + có bản chờ: form hiện BẢN CHỜ (mới nhất)', [e.get('fls-editor-title').textContent, e.get('fls-f-name').value, e.get('fls-f-duration').value,
     lineIds(e), formLines(e).map((n, i) => priceIn(e, i).value)], ['Sửa chương trình: Đang chạy', 'Đang chạy mới', '30', [10, 13], ['85000', '70000']]);
-  eq('đã chạy: khoá giờ bắt đầu + câu giải thích, bỏ min / max, "áp dụng từ vòng kế tiếp" theo dữ liệu server', [e.get('fls-f-start').disabled,
-    e.get('fls-f-start').value, e.get('fls-h-start').textContent, e.get('fls-f-start').getAttribute('min'), e.get('fls-h-effective').hidden,
-    e.get('fls-h-effective').textContent], [true, '2026-12-01T09:00', 'Không đổi được giờ bắt đầu sau khi chương trình đã chạy', null, false,
+  eq('đã chạy: khoá giờ bắt đầu + câu giải thích, bỏ min / max, "áp dụng từ vòng kế tiếp" theo dữ liệu server', [startAttr(e, 'disabled'),
+    startVals(e), e.get('fls-h-start').textContent, e.get('fls-f-start').getAttribute('min'), e.get('fls-h-effective').hidden,
+    e.get('fls-h-effective').textContent], [[true, true, true], ['2026-12-01', '09', '00'], 'Không đổi được giờ bắt đầu sau khi chương trình đã chạy', null, false,
     'Thay đổi sẽ áp dụng từ vòng kế tiếp lúc 12:00']);
   eq('xem trước khi đã chạy: tính từ giờ áp dụng', e.get('fls-h-preview').textContent, 'Đang chạy mới chạy 12:00–12:30' + PREVIEW_TAIL);
   setVal(e, 'fls-f-start', 'rác');
@@ -901,10 +937,10 @@ const posts = r => r.calls.filter(c => c.method === 'POST');
   e.respond(api({ update: () => resp(400, { status: 'error', code: 'FLASH_SALE_START_LOCKED', field: 'starts_at', message: 'câu server' }) }));
   editBtn = editOf(rows(e)[0]);
   editBtn.click(); await wait(); await wait();
-  setVal(e, 'fls-f-start', '2026-12-10T09:50');
+  setStart(e, '2026-12-10T09:50');
   await send(e);
-  eq('400 START_LOCKED (vừa chạy ở chỗ khác) -> lỗi dưới ô giờ, khoá ô giờ', [fieldErr(e, 'starts_at'), e.get('fls-f-start').disabled, e.get('fls-h-start').textContent],
-    ['Chương trình đã chạy nên không đổi được giờ bắt đầu.', true, 'Không đổi được giờ bắt đầu sau khi chương trình đã chạy']);
+  eq('400 START_LOCKED (vừa chạy ở chỗ khác) -> lỗi dưới ô giờ, khoá ô giờ', [fieldErr(e, 'starts_at'), startAttr(e, 'disabled'), e.get('fls-h-start').textContent],
+    ['Chương trình đã chạy nên không đổi được giờ bắt đầu.', [true, true, true], 'Không đổi được giờ bắt đầu sau khi chương trình đã chạy']);
   e.respond(api({ update: () => resp(200, { status: 'ok', flash_sale: SCHED, server_now: NOW, effective_from: NOW }) }));
   await send(e);
   check('lần gửi sau khi bị khoá: không gửi starts_at', !('starts_at' in writes(e).at(-1).body));

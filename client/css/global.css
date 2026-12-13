@@ -197,16 +197,6 @@ ul.products li .product-info .product-price {
     font-weight: 600;
 }
 
-#khung {
-    max-width: 1170px;
-    margin: 0 auto;
-}
-
-.khungchu {
-    text-align: center;
-    margin: 40px 0px;
-}
-
 h5 {
     font-size: 18px;
     color: var(--c-ink);
@@ -216,43 +206,6 @@ h5 {
     display: inline-block;
     color: var(--c-muted);
     font-weight: 600;
-}
-
-ul.hinhanh {
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-
-}
-
-ul.hinhanh li {
-    flex-basis: 25%;
-    padding-left: 15px;
-    padding-right: 15px;
-    box-sizing: border-box;
-    margin-bottom: 30px;
-
-}
-
-ul.hinhanh li img {
-    max-width: 100%;
-    height: auto;
-}
-
-ul.hinhanh li .info {
-    padding: 20px 0px;
-}
-
-ul.hinhanh li .info a {
-    display: block;
-    text-decoration: none;
-}
-
-ul.hinhanh li .info {
-    color: var(--c-ink);
-    font-family: 'Open Sans', sans-serif;
-    padding: 3px 0px;
 }
 
 footer {
@@ -866,11 +819,6 @@ ul.products li .product-info .product-price {
     color: #fff !important;
 }
 
-/* Tin nong section */
-ul.hinhanh li .info {
-    color: #ccc !important;
-}
-
 /* Pagination */
 .pagination a {
     color: #ccc !important;
@@ -992,7 +940,7 @@ ul.hinhanh li .info {
 }
 
 /* Wrapper/content area */
-#wrapper, #khung {
+#wrapper {
     background-color: #000;
 }
 
@@ -1029,8 +977,7 @@ body.category-page .mega-col ul li a:hover {
     color: var(--c-ink) !important;
 }
 
-body.category-page #wrapper,
-body.category-page #khung {
+body.category-page #wrapper {
     background-color: var(--c-bg);
 }
 

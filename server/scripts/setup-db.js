@@ -49,6 +49,8 @@ if (!fs.existsSync(path.join(SERVER, '.env'))) {
    vướng FK -> phải gỡ chúng TRƯỚC. Chỉ chạy ở chế độ --fresh. */
 const DROP_DEPENDENTS_SQL = [
   "IF OBJECT_ID('dbo.notifications','U') IS NOT NULL DROP TABLE dbo.notifications;",
+  "IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name='FK_orders_voucher' AND parent_object_id=OBJECT_ID('dbo.orders')) ALTER TABLE dbo.orders DROP CONSTRAINT FK_orders_voucher;",
+  "IF OBJECT_ID('dbo.vouchers','U') IS NOT NULL DROP TABLE dbo.vouchers;",
   "IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name='FK_support_conversations_read_message' AND parent_object_id=OBJECT_ID('dbo.support_conversations')) ALTER TABLE dbo.support_conversations DROP CONSTRAINT FK_support_conversations_read_message;",
   "IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name='FK_support_conversations_customer_read' AND parent_object_id=OBJECT_ID('dbo.support_conversations')) ALTER TABLE dbo.support_conversations DROP CONSTRAINT FK_support_conversations_customer_read;",
   "IF OBJECT_ID('dbo.support_guest_sessions','U') IS NOT NULL DROP TABLE dbo.support_guest_sessions;",
@@ -175,6 +177,8 @@ const STEPS = [
     desc: 'Flash Sale vòng lặp (flash_sales, flash_sale_versions, flash_sale_items) + order_items.flash_sale_id; không seed' },
   { type: 'sql', file: 'db/migrations/031_notifications.sql',
     desc: 'Thông báo (notifications) + support_conversations.customer_read_message_id; không seed' },
+  { type: 'sql', file: 'db/migrations/032_vouchers.sql',
+    desc: 'Voucher (vouchers) + 3 mã mặc định + orders.voucher_id gán cho đơn cũ + loại thông báo voucher_new' },
 ];
 
 if (FRESH) {
@@ -196,7 +200,7 @@ let done = 0, skipped = 0;
 
 for (let idx = 0; idx < STEPS.length; idx++) {
   const step = STEPS[idx];
-  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031)_/.test(step.file)) {
+  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032)_/.test(step.file)) {
     skipped++;
     continue;
   }

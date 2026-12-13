@@ -152,6 +152,14 @@
         if (ms > nowMs + START_WINDOW_MS) return 'admFlash.err.startTooFar';
         return null;
     }
+    function joinStart(date, hour, minute) {
+        var d = String(date == null ? '' : date).trim(), h = String(hour == null ? '' : hour).trim(),
+            m = String(minute == null ? '' : minute).trim();
+        if (!d || !h || !m) return { raw: '', error: 'admFlash.err.timeRequired' };
+        if (!/^\d{2}$/.test(h) || !/^\d{2}$/.test(m)) return { raw: '', error: 'admFlash.err.timeTwoDigits' };
+        if (Number(h) > 23 || Number(m) > 59) return { raw: '', error: 'admFlash.err.time' };
+        return { raw: d + 'T' + h + ':' + m, error: null };
+    }
     function parseDuration(raw) {
         var s = String(raw == null ? '' : raw).trim();
         if (!/^\d+$/.test(s)) return null;
@@ -568,9 +576,29 @@
             ineligible: !active || p.sale_price == null };
     }
     function hasLine(ed, productId) { return ed.lines.some(function (l) { return l.product_id === productId; }); }
+    var START_INPUTS = ['fls-f-start', 'fls-f-start-h', 'fls-f-start-m'];
+    function readStart() { return joinStart($('fls-f-start').value, $('fls-f-start-h').value, $('fls-f-start-m').value); }
+    function startFocusNode() {
+        var h = ($('fls-f-start-h').value || '').trim(), m = ($('fls-f-start-m').value || '').trim();
+        if (!($('fls-f-start').value || '').trim()) return $('fls-f-start');
+        if (!/^\d{2}$/.test(h) || Number(h) > 23) return $('fls-f-start-h');
+        if (!/^\d{2}$/.test(m) || Number(m) > 59) return $('fls-f-start-m');
+        return $('fls-f-start-h');
+    }
+    function onStartNumInput(e) {
+        var input = e && e.target ? e.target : null;
+        if (!input) return;
+        var digits = String(input.value || '').replace(/\D/g, '').slice(0, 2);
+        if (digits !== input.value) input.value = digits;
+        if (input === $('fls-f-start-h') && digits.length === 2 && document.activeElement === input) focusSafe($('fls-f-start-m'));
+        renderPreview();
+    }
     function fillForm(name, start, duration) {
+        var s = String(start || '');
         $('fls-f-name').value = name;
-        $('fls-f-start').value = start;
+        $('fls-f-start').value = s.slice(0, 10);
+        $('fls-f-start-h').value = s.slice(11, 13);
+        $('fls-f-start-m').value = s.slice(14, 16);
         $('fls-f-duration').value = duration;
         $('fls-product-q').value = '';
     }
@@ -595,7 +623,7 @@
     function openCreate(trigger) {
         if (!allowed() || !state.canManage || busy()) return Promise.resolve();
         var ed = state.editor = freshEditor('create', null, trigger);
-        fillForm(DEFAULT_NAME, '', '');
+        fillForm(DEFAULT_NAME, msToVnInput(serverNow()).slice(0, 10), '');
         showEditor();
         return loadEligible(ed);
     }
@@ -663,20 +691,21 @@
             var key = ed.errors.fields[f], box = $('fls-e-' + f);
             setText(box, key ? tr(key) : '');
             box.hidden = !key;
-            if (f !== 'items') $(FIELD_INPUTS[f]).setAttribute('aria-invalid', key ? 'true' : 'false');
+            if (f === 'starts_at') START_INPUTS.forEach(function (id) { $(id).setAttribute('aria-invalid', key ? 'true' : 'false'); });
+            else if (f !== 'items') $(FIELD_INPUTS[f]).setAttribute('aria-invalid', key ? 'true' : 'false');
         });
     }
     function renderStart() {
         var ed = state.editor, input = $('fls-f-start');
-        input.disabled = ed.startLocked || ed.saving;
+        START_INPUTS.forEach(function (id) { $(id).disabled = ed.startLocked || ed.saving; });
         setText($('fls-h-start'), tr(ed.startLocked ? 'admFlash.startLocked' : 'admFlash.startHint'));
         if (ed.startLocked) {
             input.removeAttribute('min');
             input.removeAttribute('max');
         } else {
             var w = startWindow(serverNow());
-            input.setAttribute('min', msToVnInput(w.min));
-            input.setAttribute('max', msToVnInput(w.max));
+            input.setAttribute('min', msToVnInput(w.min).slice(0, 10));
+            input.setAttribute('max', msToVnInput(w.max).slice(0, 10));
         }
         var eff = $('fls-h-effective');
         eff.hidden = !ed.effectiveFrom;
@@ -686,7 +715,7 @@
         var ed = state.editor, box = $('fls-h-preview');
         if (!ed) return;
         var name = ($('fls-f-name').value || '').trim(), dur = parseDuration($('fls-f-duration').value);
-        var startMs = ed.startLocked ? (ed.effectiveFrom ? Date.parse(ed.effectiveFrom) : NaN) : vnInputToMs($('fls-f-start').value);
+        var startMs = ed.startLocked ? (ed.effectiveFrom ? Date.parse(ed.effectiveFrom) : NaN) : vnInputToMs(readStart().raw);
         var ok = !!name && dur !== null && startMs !== null && !isNaN(startMs);
         box.hidden = !ok;
         setText(box, ok ? tr('admFlash.preview', { name: name, from: formatVnClock(startMs), to: formatVnClock(startMs + dur * MINUTE_MS) }) : '');
@@ -782,8 +811,8 @@
         if (!name || name.length > NAME_MAX) errors.fields.name = 'admFlash.err.name';
         body.name = name;
         if (!ed.startLocked) {
-            var raw = ($('fls-f-start').value || '').trim(), se = startError(raw, serverNow());
-            if (se) errors.fields.starts_at = se; else body.starts_at = msToVnInput(vnInputToMs(raw));
+            var st = readStart(), se = st.error || startError(st.raw, serverNow());
+            if (se) errors.fields.starts_at = se; else body.starts_at = msToVnInput(vnInputToMs(st.raw));
         }
         var dur = parseDuration($('fls-f-duration').value);
         if (dur === null) errors.fields.duration_min = 'admFlash.err.duration';
@@ -802,7 +831,10 @@
     }
     function focusFirstError(ed) {
         for (var i = 0; i < FIELD_ORDER.length - 1; i++) {
-            if (ed.errors.fields[FIELD_ORDER[i]]) { focusSafe($(FIELD_INPUTS[FIELD_ORDER[i]])); return; }
+            if (ed.errors.fields[FIELD_ORDER[i]]) {
+                focusSafe(FIELD_ORDER[i] === 'starts_at' ? startFocusNode() : $(FIELD_INPUTS[FIELD_ORDER[i]]));
+                return;
+            }
         }
         var rows = Object.keys(ed.errors.rows).map(Number).sort(function (a, b) { return a - b; });
         for (var r = 0; r < rows.length; r++) {
@@ -918,7 +950,7 @@
         util: Object.freeze({ listUrl: listUrl, formatVnTime: formatVnTime, formatVnClock: formatVnClock, durationText: durationText,
             discountPct: discountPct, statusKey: statusKey, actorText: actorText, errorKey: errorKey, actionError: actionError,
             pendingDiff: pendingDiff, vnInputToMs: vnInputToMs, msToVnInput: msToVnInput, startWindow: startWindow,
-            startError: startError, parseDuration: parseDuration, parsePrice: parsePrice, filterEligible: filterEligible,
+            startError: startError, joinStart: joinStart, parseDuration: parseDuration, parsePrice: parsePrice, filterEligible: filterEligible,
             serverNow: serverNow, PAGE_SIZE: PAGE_SIZE, DEFAULT_NAME: DEFAULT_NAME })
     });
 
@@ -952,6 +984,8 @@
         $('fls-f-duration').addEventListener('input', renderPreview);
         $('fls-f-start').addEventListener('input', renderPreview);
         $('fls-f-start').addEventListener('change', renderPreview);
+        $('fls-f-start-h').addEventListener('input', onStartNumInput);
+        $('fls-f-start-m').addEventListener('input', onStartNumInput);
         $('fls-product-q').addEventListener('input', renderResults);
         document.addEventListener('langchange', function () { renderTable(); renderDetail(); renderConfirm(); renderEditor(); });
     });

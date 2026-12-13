@@ -128,6 +128,22 @@ const quiet = async work => {
   try { return { value: await work(), lines }; } finally { console.error = saved; }
 };
 
+test('voucher_new: khách thấy, đếm chưa đọc, đánh dấu đã đọc; admin / staff không thấy', async () => {
+  const data = { code: 'SALE50', percentOff: 20, maxDiscount: null };
+  const notice = (id, user_id) => ({ id, user_id, type: 'voucher_new', ref_id: 12, data: JSON.stringify(data), read_at: null, created_at: new Date('2026-12-04T01:00:00Z') });
+  state.rows.push(notice(401, 11), notice(402, 21));
+  const before = (await customer('GET', '/unread')).body.notifications;
+  const listed = await customer('GET', '');
+  assert.deepEqual(listed.body.items[0], { id: '401', type: 'voucher_new', refId: '12', data, read: false, createdAt: '2026-12-04T01:00:00.000Z' });
+  assert.equal(listed.body.unread, before);
+  const marked = await customer('POST', '/401/read', { body: {} });
+  assert.deepEqual([marked.status, marked.body.unread], [200, before - 1]);
+  assert.ok(row(401).read_at);
+  const admin = await backOffice('GET', '', { token: 'admin' });
+  assert.ok(!admin.body.items.some(item => item.type === 'voucher_new'));
+  assert.equal((await backOffice('POST', '/402/read', { token: 'admin', body: {} })).status, 404);
+});
+
 test('khách xem danh sách của chính mình, mới nhất trước, không có user_id, Cache-Control no-store', async () => {
   const r = await customer('GET', '');
   assert.equal(r.status, 200);

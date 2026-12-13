@@ -741,17 +741,11 @@ html[data-theme="dark"] .co-select:not(:disabled) {
     .co-pay-panel { transform: none; }
 }
 
-/* ============================================================
-   VOUCHER — mã giảm giá (Phase 3). Nằm giữa "Giao hàng" và "Tổng".
-   Theme-aware qua --co-*/--c-* token; không dùng #000/#fff thuần.
-   ============================================================ */
 .co-oi-voucher {
     margin: 8px 0 2px;
     font-family: var(--font-ui);
 }
 
-/* Dòng "Giảm giá" — vừa hiển thị số vừa là NÚT mở/đóng panel. Dùng chung .co-oi-row nên
-   kế thừa layout dòng summary; chỉ reset phần <button> để nhìn y hệt các dòng khác. */
 .voucher-line {
     width: 100%;
     margin: 0;
@@ -759,17 +753,16 @@ html[data-theme="dark"] .co-select:not(:disabled) {
     border: 0;
     -webkit-appearance: none;
     appearance: none;
-    cursor: pointer;   /* toàn dòng clickable, không thêm icon chevron */
+    cursor: pointer;
 }
-/* Hover (khi CHƯA áp mã): in đậm chữ "Giảm giá" để gợi ý click được.
-   Số tiền vẫn giữ nguyên độ đậm nhờ .co-oi-discount-amt đặt font-weight riêng. */
+
 .voucher-line:not(:disabled):hover { font-weight: 600; }
 .voucher-line:focus-visible {
     outline: none;
     border-radius: 4px;
     box-shadow: 0 0 0 3px rgba(26, 85, 200, .4);
 }
-/* APPLIED — khoá click, con trỏ mặc định; GIỮ giao diện bình thường (không xám như disabled) */
+
 .co-oi-voucher[data-state="applied"] .voucher-line,
 .voucher-line:disabled {
     cursor: default;
@@ -777,7 +770,6 @@ html[data-theme="dark"] .co-select:not(:disabled) {
     opacity: 1;
 }
 
-/* EXPANDED — panel trượt mở (visibility ẩn khi đóng để không tab vào input ẩn) */
 .voucher-panel {
     max-height: 0;
     overflow: hidden;
@@ -808,11 +800,11 @@ html[data-theme="dark"] .co-select:not(:disabled) {
 .voucher-input {
     flex: 1;
     min-width: 0;
-    padding: 10px 38px 10px 12px;   /* chừa chỗ icon trạng thái bên phải */
+    padding: 10px 38px 10px 12px;
     font: inherit;
     font-size: 14px;
     letter-spacing: .06em;
-    text-transform: uppercase;      /* hiển thị IN HOA */
+    text-transform: uppercase;
     color: var(--co-ink);
     background: var(--co-paper);
     border: 1px solid var(--co-line);
@@ -834,7 +826,6 @@ html[data-theme="dark"] .co-select:not(:disabled) {
     box-shadow: 0 0 0 3px rgba(179, 38, 30, .25);
 }
 
-/* Icon trạng thái trong ô input (phải): spinner / ✓ / ✕ */
 .voucher-status {
     position: absolute;
     right: 10px;
@@ -902,7 +893,6 @@ html[data-theme="dark"] .co-select:not(:disabled) {
 .voucher-msg.is-err { color: var(--co-err); }
 .voucher-msg.is-ok { color: var(--co-ok); }
 
-/* APPLIED — chip thay cho input + nút */
 .voucher-applied { display: none; margin-top: 8px; }
 .co-oi-voucher[data-state="applied"] .voucher-panel {
     max-height: 0;
@@ -946,7 +936,6 @@ html[data-theme="dark"] .co-select:not(:disabled) {
     box-shadow: 0 0 0 3px rgba(26, 85, 200, .4);
 }
 
-/* Số tiền giảm: MỜ (muted, không đậm) khi chưa áp mã (−0₫); ACCENT + đậm khi đã áp thật. */
 .voucher-line .co-oi-discount-amt {
     color: var(--co-muted);
     font-weight: 400;
@@ -956,8 +945,63 @@ html[data-theme="dark"] .co-select:not(:disabled) {
     font-weight: 600;
 }
 
+.voucher-list-box { margin-top: 12px; }
+.voucher-list-box[hidden] { display: none; }
+.voucher-list-msg {
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--co-err);
+}
+.voucher-list-msg:empty { margin: 0; }
+.voucher-list {
+    display: grid;
+    gap: 8px;
+    max-height: 296px;
+    margin: 0;
+    padding: 3px;
+    overflow-y: auto;
+    list-style: none;
+}
+.voucher-item {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding: 10px 12px;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: left;
+    color: var(--co-ink);
+    background: var(--co-paper);
+    border: 1px solid var(--co-line);
+    border-radius: 8px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    transition: border-color .15s ease;
+}
+.voucher-item:not(.is-disabled):hover { border-color: var(--c-accent); }
+.voucher-item:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(26, 85, 200, .4);
+}
+.voucher-item-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+.voucher-item-code { font-weight: 600; letter-spacing: .06em; }
+.voucher-item-mark { flex: none; font-size: 12px; color: var(--co-ok); }
+.voucher-item-mark::before { content: "✓ "; }
+.voucher-item-label,
+.voucher-item-note { color: var(--co-muted); }
+.voucher-item-note { font-size: 12.5px; }
+.voucher-item.is-applied { border-color: var(--c-accent); background: var(--co-card); cursor: default; }
+.voucher-item.is-disabled { opacity: .5; cursor: not-allowed; }
+
 @media (prefers-reduced-motion: reduce) {
-    .voucher-panel { transition: none; }
+    .voucher-panel, .voucher-item { transition: none; }
     .voucher-input-wrap.is-loading .voucher-status::before { animation: none; }
 }
 /* Shipping selection follows the existing checkout form. */

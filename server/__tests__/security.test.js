@@ -12,6 +12,7 @@ const realSql = require('mssql');
 let state;
 const customer = () => ({ id: 1, firebase_uid: 'user-a', email: 'a@example.test', role: 'customer' });
 function result(rows = [], affected = rows.length) { return { recordset: rows, rowsAffected: [affected] }; }
+const { voucherRows } = require('./helpers/vouchers');
 class Transaction {
   async begin() { this.active = true; state.events.push('begin'); }
   async commit() { this.active = false; state.events.push('commit'); }
@@ -339,6 +340,8 @@ test('blacklist comes from SQL, not request privilege flags', async () => {
 test('order prices, discount, stock, owner and status come from server data', async () => {
   const writes = [];
   state.routeQuery = (q, p) => {
+    const vouchers = voucherRows(q, p);
+    if (vouchers) return result(vouchers);
     if (q.startsWith('UPDATE dbo.order_code_counter')) return result([{ order_code: 1001 }]);
     if (q.startsWith('SELECT') && q.includes('FROM dbo.cart_items')) {
       assert.match(q, /WITH \(UPDLOCK, HOLDLOCK, INDEX\(IX_cart_items_user\)\)/);
@@ -408,6 +411,8 @@ test('order prices, discount, stock, owner and status come from server data', as
 test('voucher validation ignores browser supplied subtotal and discount', async () => {
   state.routeQuery = (q, p) => {
     if (q === 'SELECT SYSUTCDATETIME() AS now;') return result([{ now: new Date() }]);
+    const vouchers = voucherRows(q, p);
+    if (vouchers) return result(vouchers);
     assert.equal(p.uid, 1);
     if (q.includes('FROM dbo.cart_items')) {
       assert.match(q, /WHERE ci.user_id = @uid/);

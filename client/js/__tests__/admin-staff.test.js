@@ -1,7 +1,3 @@
-/* Role staff trên trang admin (Phase A bước 4): cổng UI, permissions từ /api/me, ẩn theo
-   data-perm, chỉ gọi loader khi có quyền, pill "Nhân viên". Backend tự kiểm quyền thật
-   (requirePermission) — ở đây chỉ là lớp ẩn/hiện. DOM giả KHÔNG kiểm được CSS thật
-   ([data-perm][hidden] có ẩn hay không) — phần đó nằm trong CHECKLIST-STAFF.md. */
 const fs = require('fs');
 const path = require('path');
 const { check, eq } = require('./helpers/assert');
@@ -22,22 +18,21 @@ console.log('admin-staff.js');
 const NAV = [...html.matchAll(/<button type="button" class="adm-nav-item[^"]*" data-nav="([a-z]+)"(?: data-perm="([a-z_:|]+)")?/g)]
   .map(m => [m[1], m[2] || null]);
 eq('mục menu trái mang data-perm theo bảng quyền', NAV, [
-  ['dashboard', 'dashboard:read'], ['products', 'product:read'], ['suppliers', 'supplier:read'], ['receipts', 'receipt:read'], ['flashsales', 'flash:read'], ['orders', 'order:read'], ['statistics', 'dashboard:read'],
-  ['users', 'user:read'], ['reviews', 'review:moderate'], ['blacklist', 'user:read'], ['feedback', 'support:reply'],
-  ['auditlog', 'audit:read_admin|audit:read_customer']]);
+  ['dashboard', 'dashboard:read'], ['products', 'product:read'], ['statistics', 'dashboard:read'], ['orders', 'order:read'], ['blacklist', 'user:read'],
+  ['vouchers', 'voucher:read'], ['flashsales', 'flash:read'], ['users', 'user:read'], ['feedback', 'support:reply'], ['reviews', 'review:moderate'],
+  ['suppliers', 'supplier:read'], ['receipts', 'receipt:read'], ['auditlog', 'audit:read_admin|audit:read_customer']]);
 check('nút Thêm sản phẩm cần product:write', /id="btn-add-prod" data-perm="product:write"/.test(html));
 const htmlPerms = [...html.matchAll(/data-perm="([^"]+)"/g)].map(m => m[1]);
 const jsPerms = [...js.matchAll(/(?:permAttrs|can)\('([^']+)'\)/g)].map(m => m[1]);
 check('nút Thêm nhà cung cấp cần supplier:write', /id="sup-add" data-perm="supplier:write"/.test(html));
 check('nút Lập phiếu nhập cần receipt:create', /id="rcp-add" data-perm="receipt:create"/.test(html));
-check('mọi data-perm trong admin.html là permission có thật ở server', htmlPerms.length === 16 && htmlPerms.every(p => p.split('|').every(x => PERMISSIONS.includes(x))), htmlPerms.join(','));
+check('mọi data-perm trong admin.html là permission có thật ở server', htmlPerms.length === 18 && htmlPerms.every(p => p.split('|').every(x => PERMISSIONS.includes(x))), htmlPerms.join(','));
 check('mọi permAttrs()/can() trong admin.js là permission có thật', jsPerms.length > 10 && jsPerms.every(p => PERMISSIONS.includes(p)),
   jsPerms.filter(p => !PERMISSIONS.includes(p)).join(','));
-check('pill Nhân viên nằm ngay sau tên trong user card, mặc định ẩn, chữ qua data-i18n',
-  /<span class="adm-user-name" id="adm-user-name"><\/span>\s*<span class="pill role-staff adm-user-role" id="adm-user-role" data-i18n="adm.roleStaff" hidden>Nhân viên<\/span>/.test(html));
+check('user card không có nhãn Nhân viên: ngay sau tên là mũi tên mở menu',
+  /<span class="adm-user-name" id="adm-user-name"><\/span>\s*<svg class="adm-user-chevron"/.test(html) && !/adm-user-role/.test(html + js));
 check('CSS: pill staff dùng token màu', /\.pill\.role-staff \{ background:var\(--c-bg\); color:var\(--c-ink\); border:1px solid var\(--c-ink\); \}/.test(css));
 check('CSS: phần tử thiếu quyền ẩn hẳn, thắng display của nút/mục menu', /\[data-perm\]\[hidden\] \{ display:none !important; \}/.test(css));
-check('CSS: pill user card tôn trọng [hidden] (thắng display của .pill)', /\.adm-user-role\[hidden\] \{ display:none; \}/.test(css));
 for (const [k, vi, en] of [['adm.roleStaff', 'Nhân viên', 'Staff'],
   ['acc.adminBlocked', 'Tài Khoản Không Đúng — tài khoản quản trị không thể thanh toán đơn hàng.', 'Wrong Account — a back-office account cannot place orders.'],
   ['co.adminBlocked', 'Tài Khoản Không Đúng — tài khoản quản trị không thể thanh toán đơn hàng.', 'Wrong Account — a back-office account cannot place orders.']]) {
@@ -78,7 +73,6 @@ function setup(me) {
   doc._qsa['[data-perm]'] = navs.concat([g('btn-add-prod')]);
   doc.querySelector = s => s === '.adm-nav-item.active' ? navs.find(n => n.classList.contains('active')) || null
     : (/^\.adm-nav-item\[data-nav="([a-z]+)"\]$/.exec(s) || [])[1] ? navs.find(n => n.getAttribute('data-nav') === /"([a-z]+)"/.exec(s)[1]) : null;
-  g('adm-user-role').hidden = true;   // như markup: mặc định ẩn
   let auth, current = me;
   load('admin.js', { doc, deps: ['routes.js', 'utils-format.js', 'order-shipping.js', 'utils-i18n.js', 'order-payment.js'],
     globals: { setTimeout: () => 0, clearTimeout() {}, fetch: async url => { publicCalls.push(url); return { json: async () => [] }; } },
@@ -112,11 +106,9 @@ const ALL_LOADERS = ['/api/admin/products', '/api/admin/orders', '/api/admin/sta
   '/api/admin/stats/order-status', '/api/admin/stats/top-products', '/api/admin/users', '/api/admin/blacklist'];
 
 (async function () {
-  // 1. Staff Phase A (đủ quyền trừ user:manage_role): giao diện như admin + pill Nhân viên.
   let t = setup(staffMe({ display_name: 'Nhân viên A' }));
   await t.login();
   check('staff qua cổng trang admin', t.doc.body.classList.contains('adm-authed'));
-  eq('staff thấy pill Nhân viên', t.g('adm-user-role').hidden, false);
   eq('staff: mọi mục menu đều hiện', t.navs.filter(n => n.hidden).map(n => n.getAttribute('data-nav')), []);
   eq('staff: nút Thêm sản phẩm hiện', t.g('btn-add-prod').hidden, false);
   check('staff: nạp đủ dữ liệu như admin', ALL_LOADERS.every(u => t.adminCalls().includes(u)), t.adminCalls().join(' '));
@@ -142,10 +134,8 @@ const ALL_LOADERS = ['/api/admin/products', '/api/admin/orders', '/api/admin/sta
   const bl = t.g('blacklist-body').innerHTML;
   check('blacklist: staff KHÔNG có nút Gỡ (thiếu user:blacklist_release), ô hiện —', !bl.includes('data-release') && bl.includes('<td style="white-space:nowrap;">—</td>'));
 
-  // 2. Admin: không có pill; cùng giao diện.
   t = setup(adminMe({ display_name: 'Chủ' }));
   await t.login();
-  eq('admin không có pill Nhân viên', t.g('adm-user-role').hidden, true);
   check('admin nạp đủ dữ liệu', ALL_LOADERS.every(u => t.adminCalls().includes(u)));
   check('admin: thấy nút Xoá sản phẩm và Xoá đơn', /data-del="5" data-perm="product:delete">/.test(t.g('prod-body').innerHTML) &&
     /data-del-order="25" data-order-code="1001" data-perm="order:delete">/.test(t.g('order-body').innerHTML));
@@ -227,9 +217,7 @@ const ALL_LOADERS = ['/api/admin/products', '/api/admin/orders', '/api/admin/sta
   await t.login();
   eq('tài khoản 2: chỉ mục Phản hồi hiện', t.navs.filter(n => !n.hidden).map(n => n.getAttribute('data-nav')), ['feedback']);
   eq('tài khoản 2: không nạp dữ liệu của quyền cũ', t.adminCalls(), []);
-  eq('tài khoản 2 (staff): pill hiện', t.g('adm-user-role').hidden, false);
   t.setMe(adminMe()); await t.logout(); await t.login();
-  eq('tài khoản 3 là admin: pill Nhân viên của staff trước đó bị ẩn', t.g('adm-user-role').hidden, true);
   eq('tài khoản 3 là admin: menu hiện lại đủ', t.navs.filter(n => n.hidden).length, 0);
   eq('tài khoản 3 là admin: logo Admin (đổi từ staff sang admin)', [t.g('adm-logo-role').textContent, t.g('adm-logo-role').getAttribute('data-i18n')], ['Admin', 'adm.logoAdmin']);
 })();

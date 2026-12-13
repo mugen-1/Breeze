@@ -109,8 +109,16 @@
             if (!Number.isFinite(date.getTime())) return '';
             return date.toLocaleString(window.__i18n && window.__i18n.current === 'en' ? 'en-GB' : 'vi-VN');
         }
+        function isVoucher(item) { return item.type === 'voucher_new'; }
+        function describeVoucher(data) {
+            var percent = count(data.percentOff), max = count(data.maxDiscount);
+            if (typeof data.code !== 'string' || !data.code || !percent) return tr('notif.voucher.generic');
+            if (!max) return tr('notif.voucher.percent', { code: data.code, percent: percent });
+            return tr('notif.voucher.percentMax', { code: data.code, percent: percent, amount: money(max) });
+        }
         function describe(item) {
             var data = item.data && typeof item.data === 'object' ? item.data : {};
+            if (isVoucher(item)) return describeVoucher(data);
             var code = data.orderCode === undefined || data.orderCode === null ? item.refId : String(data.orderCode);
             var key = item.type === 'order_shipping' ? 'notif.ship.' + data.shippingStatus : 'notif.order.' + data.status;
             var text = tr(key, { code: code });
@@ -130,13 +138,13 @@
         }
 
         function buildRow(item) {
-            if (item.type !== 'order_status' && item.type !== 'order_shipping') return null;
-            var href = window.BreezeRoutes.to('orders', { order: item.refId });
+            if (item.type !== 'order_status' && item.type !== 'order_shipping' && !isVoucher(item)) return null;
+            var href = isVoucher(item) ? window.BreezeRoutes.to('cart') : window.BreezeRoutes.to('orders', { order: item.refId });
             var row = node('li', 'notif-row');
             var link = node('a', 'notif-item' + (item.read ? '' : ' is-unread'), row);
             link.setAttribute('href', href);
             link.setAttribute('data-id', item.id);
-            icon(node('span', 'notif-icon', link), item.type === 'order_shipping' ? 'truck' : 'shopping-bag');
+            icon(node('span', 'notif-icon', link), isVoucher(item) ? 'ticket' : item.type === 'order_shipping' ? 'truck' : 'shopping-bag');
             var main = node('span', 'notif-main', link);
             node('span', 'notif-sr', main).textContent = item.read ? '' : tr('notif.unreadItem') + '. ';
             node('span', 'notif-text', main).textContent = describe(item);

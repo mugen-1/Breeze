@@ -38,7 +38,7 @@ CREATE TABLE dbo.products (
     price           INT               NOT NULL,          -- VND
     sale_price      INT               NULL,              -- VND, NULL = không giảm giá
     currency        CHAR(3)           NOT NULL CONSTRAINT DF_products_currency DEFAULT 'VND',
-    images          NVARCHAR(MAX)     NULL,              -- JSON mảng đường dẫn ảnh, vd ["img/gc40.png"]
+    images          NVARCHAR(MAX)     NULL,              -- JSON mảng đường dẫn ảnh, vd ["img/ao1.png"]
     category_id     INT               NOT NULL,
     stock           INT               NOT NULL CONSTRAINT DF_products_stock DEFAULT 0,
     is_active       BIT               NOT NULL CONSTRAINT DF_products_is_active DEFAULT 1,

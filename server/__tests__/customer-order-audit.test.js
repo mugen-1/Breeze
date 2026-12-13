@@ -11,6 +11,7 @@ const realSql = require('mssql');
 const { EventEmitter } = require('node:events');
 const notify = require('./helpers/fake-notifications');
 const shipping = require('./helpers/shipping');
+const { voucherRows } = require('./helpers/vouchers');
 
 const XSS = '<img src=x onerror=alert(1)>';
 const PERSONAL = { shipping_name: 'Nguyễn Riêng Tư', shipping_phone: '0987654321', shipping_address: '99 Đường Bí Mật',
@@ -34,6 +35,8 @@ function handle(q, p, d, inTx) {
   if (!d) throw new Error('SQL sau rollback');
   const notified = notify.handle(q, p, { rows: d.notifications });
   if (notified) return notified;
+  const vouchers = voucherRows(q, p);
+  if (vouchers) return rs(vouchers);
   if (q === 'SELECT SYSUTCDATETIME() AS now;') return rs([{ now: new Date() }]);
   if (q.startsWith('INSERT INTO dbo.audit_logs')) {
     assert.ok(inTx, 'audit phải chạy trong transaction');

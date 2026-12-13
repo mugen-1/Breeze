@@ -7,6 +7,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const { voucherRows } = require('./helpers/vouchers');
 
 let db, failAt, events, queries, user;
 const clone = (value) => structuredClone(value);
@@ -46,6 +47,11 @@ class Request {
       return result(ok ? [{ ok: 1 }] : []);
     }
     if (q.startsWith('INSERT INTO dbo.audit_logs')) return result([{ id: '1' }]);
+    const vouchers = voucherRows(q, p);
+    if (vouchers) {
+      assert.ok(this.tx && this.tx.data, 'voucher must be read in the transaction');
+      return result(vouchers);
+    }
     const stage = q.startsWith('UPDATE dbo.order_code_counter') ? 'code'
       : q.startsWith('DELETE FROM dbo.cart_items') ? 'clear'
       : q.includes('FROM dbo.cart_items') ? 'cart'

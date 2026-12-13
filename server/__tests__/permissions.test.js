@@ -27,13 +27,14 @@ test('isBackOffice: chỉ admin và staff, so khớp chính xác', () => {
   }
 });
 
-test('danh sách permission đúng 25 mục (Phase C thêm view_admin_detail, blacklist_release; thêm audit:read_admin, audit:read_customer; thêm 6 quyền nhà cung cấp / phiếu nhập; thêm 3 quyền flash)', () => {
+test('danh sách permission đúng 28 mục (Phase C thêm view_admin_detail, blacklist_release; thêm audit:read_admin, audit:read_customer; thêm 6 quyền nhà cung cấp / phiếu nhập; thêm 3 quyền flash)', () => {
   assert.deepEqual([...PERMISSIONS], ['dashboard:read', 'product:read', 'product:write', 'product:delete',
     'order:read', 'order:update_status', 'order:delete', 'user:read', 'user:view_admin_detail',
     'user:blacklist', 'user:blacklist_release', 'user:manage_role', 'review:moderate', 'support:reply',
     'audit:read_admin', 'audit:read_customer',
     'supplier:read', 'supplier:write', 'receipt:read', 'receipt:create', 'receipt:approve', 'receipt:receive',
-    'flash:read', 'flash:write', 'flash:manage']);
+    'flash:read', 'flash:write', 'flash:manage',
+    'voucher:read', 'voucher:write', 'voucher:manage']);
 });
 
 // Quyền nhà cung cấp / phiếu nhập: staff có đúng 4, không có supplier:write và receipt:approve.
@@ -56,10 +57,29 @@ test('quyền Flash Sale: admin đủ 3, staff có flash:read + flash:write, kh�
   assert.equal(can('staff', 'flash:delete'), false);
 });
 
+const VOUCHER_PERMS = ['voucher:read', 'voucher:write', 'voucher:manage'];
+test('admin có đủ 3 quyền voucher', () => {
+  for (const p of VOUCHER_PERMS) assert.equal(can('admin', p), true, 'admin ' + p);
+  assert.deepEqual([...permsFor('admin')].filter(p => p.startsWith('voucher:')), VOUCHER_PERMS);
+});
+
+test('staff có voucher:read, voucher:write, không có voucher:manage', () => {
+  assert.equal(can('staff', 'voucher:read'), true);
+  assert.equal(can('staff', 'voucher:write'), true);
+  assert.equal(can('staff', 'voucher:manage'), false);
+  assert.deepEqual([...permsFor('staff')].filter(p => p.startsWith('voucher:')), ['voucher:read', 'voucher:write']);
+});
+
+test('customer không có quyền voucher nào', () => {
+  for (const p of VOUCHER_PERMS) assert.equal(can('customer', p), false, 'customer ' + p);
+  assert.deepEqual([...permsFor('customer')].filter(p => p.startsWith('voucher:')), []);
+});
+
+
 // Ma trận Phase C — bảng này cũng là bảng đưa vào khoá luận; đổi quyền phải sửa cả đây.
 const STAFF_DENIED = ['product:delete', 'order:delete', 'user:view_admin_detail', 'user:blacklist_release', 'user:manage_role',
-  'audit:read_admin', 'supplier:write', 'receipt:approve', 'flash:manage'];
-test('admin có tất cả; staff = tất cả trừ 9 quyền (5 quyền Phase C; thêm audit:read_admin, supplier:write, receipt:approve, flash:manage); customer rỗng', () => {
+  'audit:read_admin', 'supplier:write', 'receipt:approve', 'flash:manage', 'voucher:manage'];
+test('admin có tất cả; staff = tất cả trừ 10 quyền (5 quyền Phase C; thêm audit:read_admin, supplier:write, receipt:approve, flash:manage); customer rỗng', () => {
   assert.deepEqual([...permsFor('admin')].sort(), [...PERMISSIONS].sort());
   assert.deepEqual([...permsFor('staff')].sort(), PERMISSIONS.filter(p => !STAFF_DENIED.includes(p)).sort());
   assert.equal(permsFor('customer').size, 0);
@@ -69,7 +89,8 @@ test('admin có tất cả; staff = tất cả trừ 9 quyền (5 quyền Phase 
   }
   for (const p of ['dashboard:read', 'product:read', 'product:write', 'order:read', 'order:update_status',
     'user:read', 'user:blacklist', 'review:moderate', 'support:reply', 'audit:read_customer',
-    'supplier:read', 'receipt:read', 'receipt:create', 'receipt:receive', 'flash:read', 'flash:write']) {
+    'supplier:read', 'receipt:read', 'receipt:create', 'receipt:receive', 'flash:read', 'flash:write',
+    'voucher:read', 'voucher:write']) {
     assert.equal(can('staff', p), true, 'staff vẫn giữ ' + p);
   }
   assert.equal(can('customer', 'order:read'), false);

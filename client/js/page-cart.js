@@ -141,15 +141,10 @@ document.addEventListener('click', function (e) {
     else if (act === 'cart-checkout') checkout();
 });
 
-// Ảnh sản phẩm lỗi -> ảnh dự phòng (thay cho onerror="..." inline). 'error' của <img>
-// KHÔNG nổi bọt nên bắt ở pha capture (tham số true). Chỉ thử dự phòng MỘT lần: nếu
-// chính ảnh dự phòng cũng lỗi thì dừng, không lặp vô hạn.
-var CART_IMG_FALLBACK = 'img/gc8.png';
 document.addEventListener('error', function (e) {
     var img = e.target;
     if (!img || !img.classList || !img.classList.contains('cart-item-img')) return;
-    if (img.getAttribute('src') === CART_IMG_FALLBACK) return;
-    img.src = CART_IMG_FALLBACK;
+    img.style.visibility = 'hidden';
 }, true);
 
 document.addEventListener('DOMContentLoaded', renderCart);

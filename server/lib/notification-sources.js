@@ -1,5 +1,5 @@
 'use strict';
-const { createForUser, createForReviewers, removeForRef } = require('./notifications');
+const { createForUser, createForReviewers, createForCustomers, removeForRef } = require('./notifications');
 
 const ORDER_TYPES = Object.freeze(['order_status', 'order_shipping']);
 const REVIEW_TYPES = Object.freeze(['review_new']);
@@ -30,6 +30,12 @@ function notifyReviewCreated(tx, { reviewId, productId, rating }) {
   return createForReviewers(tx, { refId: reviewId, data: { productId, rating } });
 }
 
+async function notifyVoucherCreated(tx, { voucherId, code, percentOff, maxDiscount, isActive }) {
+  if (isActive !== true) return 0;
+  const { userIds } = await createForCustomers(tx, { refId: voucherId, data: { code, percentOff, maxDiscount } });
+  return userIds.length;
+}
+
 function removeOrderNotifications(tx, orderId) {
   return removeForRef(tx, ORDER_TYPES, orderId);
 }
@@ -39,5 +45,6 @@ function removeReviewNotifications(tx, reviewId) {
 }
 
 module.exports = {
-  orderCodeText, notifyOrderStatus, notifyOrderShipping, notifyReviewCreated, removeOrderNotifications, removeReviewNotifications,
+  orderCodeText, notifyOrderStatus, notifyOrderShipping, notifyReviewCreated, notifyVoucherCreated,
+  removeOrderNotifications, removeReviewNotifications,
 };

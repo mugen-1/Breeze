@@ -157,7 +157,7 @@ const noInnerHtml = root => findAll(root, n => n.innerHTML !== '').length === 0;
     && /t === 'receipts' && window\.BreezeAdminReceipts\) window\.BreezeAdminReceipts\.load\(1, _perms\.slice\(\)\)/.test(adminJs)
     && /window\.BreezeAdminReceipts\.reset\(\)/.test(adminJs));
   const NAV = [...html.matchAll(/data-nav="([a-z]+)"(?: data-perm="([a-z_:|]+)")?/g)].map(m => [m[1], m[2] || null]);
-  eq('mục Nhập kho ngay sau Nhà cung cấp, cần receipt:read', NAV.slice(2, 4), [['suppliers', 'supplier:read'], ['receipts', 'receipt:read']]);
+  eq('mục Nhập kho ngay sau Nhà cung cấp, cần receipt:read', NAV.slice(10, 12), [['suppliers', 'supplier:read'], ['receipts', 'receipt:read']]);
 
   // ---- 3. i18n ----
   const UI = r.i18n.UI;

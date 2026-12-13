@@ -1,0 +1,42 @@
+#view-vouchers [hidden], #vch-modal [hidden], #vch-confirm [hidden] { display:none !important; }
+
+#vch-search-btn, #vch-add { height:34px; padding:0 18px; }
+
+#view-vouchers .adm-table-wrap { border:none; }
+#view-vouchers table.adm-table { font-size:14.5px; }
+#view-vouchers table.adm-table td { padding-top:16px; padding-bottom:16px; border-bottom:none; vertical-align:top; }
+#view-vouchers td.adm-empty, #view-vouchers td.adm-loading { padding:36px 0; font-size:14.5px; }
+#view-vouchers .adm-actions { flex-wrap:wrap; }
+#view-vouchers .sup-retry { margin-left:10px; }
+
+#view-vouchers td.vch-code { white-space:nowrap; }
+#view-vouchers .vch-code-text { font-weight:600; letter-spacing:.3px; }
+#view-vouchers td.vch-label { overflow-wrap:anywhere; }
+#view-vouchers .vch-line { line-height:1.45; }
+#view-vouchers .vch-sub { font-size:12.5px; color:var(--c-muted); }
+#view-vouchers td.vch-conditions .vch-sub { font-size:inherit; color:inherit; }
+
+#view-vouchers button:focus-visible, #view-vouchers select:focus-visible, #view-vouchers input:focus-visible,
+#view-vouchers .adm-table-wrap:focus-visible, #vch-confirm button:focus-visible,
+#vch-modal button:focus-visible, #vch-form input:focus-visible, #vch-form select:focus-visible {
+    outline:2px solid var(--c-ink); outline-offset:2px;
+}
+
+#vch-form .fld input[aria-invalid="true"], #vch-form .fld select[aria-invalid="true"] { border-color:var(--c-danger); }
+#vch-form .fld input[readonly], #vch-form .fld input:disabled, #vch-form .fld select:disabled {
+    background:var(--c-surface); color:var(--c-muted); cursor:not-allowed;
+}
+#vch-f-code { text-transform:uppercase; letter-spacing:.3px; }
+#vch-form .vch-group-label { display:block; font-size:12px; letter-spacing:.5px; text-transform:uppercase; color:var(--c-muted); margin-bottom:6px; }
+#vch-form .vch-group-label .req { color:var(--c-danger); }
+#vch-form .vch-range { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+#vch-form .vch-range-cell { min-width:0; }
+#vch-form .vch-range-line { display:flex; align-items:center; gap:10px; }
+#vch-form .vch-range label { display:inline; margin:0; text-transform:none; letter-spacing:0; font-size:14px; color:var(--c-ink); white-space:nowrap; }
+#vch-form .vch-range input { flex:1; min-width:0; }
+#vch-form .fld-row .fld { min-width:0; }
+#vch-form .fld input[type=text], #vch-form .fld input[type=number], #vch-form .fld select { height:42px; }
+
+@media (max-width:640px) {
+    #vch-form .fld-row { flex-direction:column; gap:0; }
+}

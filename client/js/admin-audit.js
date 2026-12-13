@@ -13,8 +13,9 @@
         'SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_STATUS',
         'RECEIPT_CREATE', 'RECEIPT_UPDATE', 'RECEIPT_SUBMIT', 'RECEIPT_APPROVE', 'RECEIPT_REJECT', 'RECEIPT_CANCEL',
         'RECEIPT_RECEIVE',
-        'FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP'];
-    var ENTITY_TYPES = ['order', 'product', 'user', 'review', 'supplier', 'receipt', 'flash_sale'];
+        'FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP',
+        'VOUCHER_CREATE', 'VOUCHER_UPDATE', 'VOUCHER_STATUS', 'VOUCHER_DELETE'];
+    var ENTITY_TYPES = ['order', 'product', 'user', 'review', 'supplier', 'receipt', 'flash_sale', 'voucher'];
     var ROLES = ['admin', 'staff', 'customer', 'cli'];
     var DASH = '—';
 

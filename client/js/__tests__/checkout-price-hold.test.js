@@ -70,6 +70,7 @@ function setup(opts) {
           if (url === '/api/orders/shipping-methods') return reply(200, [{ key: 'GHN_STANDARD', label_key: 'a', eta_key: 'b', fee: 20000 }]);
           if (url === '/api/checkout/price-hold') return net.hold();
           if (url === '/api/vouchers/validate') {
+            if (net.voucherReply) return reply(200, net.voucherReply(body));
             const sub = net.voucherSubtotal || 380000;
             return reply(200, { valid: true, code: 'GIAM10', label: 'x', discountAmount: 10000, subtotal: sub, total: sub - 10000 });
           }
@@ -374,6 +375,47 @@ console.log('checkout.js — giu gia (price-hold) + PRICE_CHANGED');
     await r.submit();
     eq('409 tieng Anh -> dung cau EN', r.text('co-form-msg'), 'Product prices have changed, please review your order');
     I18N.current = 'vi';
+  }
+
+  {
+    const r = setup();
+    await r.login();
+    const expires = new Date(Date.now() + 10 * 60000).toISOString();
+    r.net.voucherReply = (body) => ({ valid: true, code: body.code, label: 'x', percentOff: 10, discountAmount: 38000,
+      subtotal: 380000, total: 342000, voucherHoldToken: 'vh-' + body.code, holdExpiresAt: expires });
+    r.doc.getElementById('voucher-code').value = 'GIAM10';
+    r.doc.getElementById('voucher-apply').fire('click');
+    await wait();
+    eq('BreezeVoucher.getHoldToken tra ve dang giu', r.win.BreezeVoucher.getHoldToken(), 'vh-GIAM10');
+    r.fill();
+    await r.submit();
+    const body = r.orders()[0].body;
+    eq('dat don co ma va ve -> payload kem voucherCode + voucherHoldToken', [body.voucherCode, body.voucherHoldToken], ['GIAM10', 'vh-GIAM10']);
+    eq('ve voucher khong ghi vao storage', r.storageWrites.filter((w) => w[2].indexOf('vh-') !== -1), []);
+    r.win.BreezeVoucher.clear();
+  }
+
+  {
+    const r = setup();
+    await r.login();
+    r.fill();
+    await r.submit();
+    const body = r.orders()[0].body;
+    eq('dat don khong co ma -> khong co voucherCode, khong co voucherHoldToken', ['voucherCode' in body, 'voucherHoldToken' in body], [false, false]);
+  }
+
+  {
+    const r = setup();
+    await r.login();
+    r.net.voucherReply = (body) => ({ valid: true, code: body.code, label: 'x', discountAmount: 10000, subtotal: 380000, total: 370000,
+      voucherHoldToken: null, holdExpiresAt: null });
+    r.doc.getElementById('voucher-code').value = 'GIAM10';
+    r.doc.getElementById('voucher-apply').fire('click');
+    await wait();
+    r.fill();
+    await r.submit();
+    const body = r.orders()[0].body;
+    eq('co ma nhung server khong cap ve -> chi gui voucherCode', [body.voucherCode, 'voucherHoldToken' in body], ['GIAM10', false]);
   }
 
   {

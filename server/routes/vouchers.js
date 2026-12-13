@@ -1,61 +1,115 @@
-// Voucher API — validate mã giảm giá (yêu cầu đăng nhập: Firebase ID token).
-//   POST /api/vouchers/validate  — body { code }. KHÔNG nhận subtotal từ client.
-//
-// Nguyên tắc: TIN server, KHÔNG tin client. Subtotal luôn tính lại từ giỏ (dbo.cart_items)
-// + giá sản phẩm trong SQL Server, không dùng bất kỳ số tiền nào client gửi lên.
-// Thất bại nghiệp vụ (mã sai, giỏ rỗng, ...) trả HTTP 200 với { valid:false } — KHÔNG phải 4xx.
-// Message tiếng Việt, KHÔNG tiết lộ mã nào tồn tại.
 const express = require('express');
 const router = express.Router();
 const { getPool } = require('../db');
 const { verifyFirebaseToken } = require('../middleware/auth');
 const { buildUserActionLimiter } = require('../middleware/security');
 const {
-  getVoucher, calcDiscount, isFirstTimeCustomer, needsCustomerHistory, checkEligibility,
-} = require('../config/vouchers');
+  findByCode, listActive, usageCounts, usageCountsByVoucher, calcDiscount, isFirstTimeCustomer,
+  needsCustomerHistory, needsUsage, checkEligibility,
+} = require('../lib/vouchers');
+const { holdKey, issue, applyHold, HOLD_MS } = require('../lib/voucher-hold');
 
 const { priceCart } = require('../lib/cart-pricing');
 const { sqlNow } = require('../lib/flash-sale-db');
 
-// Message tiếng Việt tương ứng từng lý do thất bại. Giá trị có thể là hàm (nhận ngưỡng
-// bị vi phạm) để ghép số vào câu — vd "chỉ áp dụng cho đơn tối đa 5 sản phẩm".
+const vnd = n => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('vi-VN');
+
 const FAIL_MESSAGE = {
   NOT_FOUND:       'Mã giảm giá không hợp lệ',
+  INACTIVE:        'Mã giảm giá đã ngưng áp dụng',
   EMPTY_CART:      'Giỏ hàng trống, không thể áp dụng mã',
   NOT_FIRST_ORDER: 'Mã này chỉ dành cho khách hàng mua lần đầu',
   RETURNING_ONLY:  'Mã này chỉ dành cho khách đã từng đặt hàng',
-  TOO_FEW_ITEMS:   (n) => `Mã này chỉ áp dụng cho đơn từ ${n} sản phẩm trở lên`,
-  TOO_MANY_ITEMS:  (n) => `Mã này chỉ áp dụng cho đơn tối đa ${n} sản phẩm`,
-  MIN_SUBTOTAL:    'Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã',
+  TOO_FEW_ITEMS:   (c) => `Mã này chỉ áp dụng cho đơn từ ${c.limit} sản phẩm trở lên`,
+  TOO_MANY_ITEMS:  (c) => `Mã này chỉ áp dụng cho đơn tối đa ${c.limit} sản phẩm`,
+  MIN_SUBTOTAL:    (c) => `Đơn hàng cần thêm ${vnd(c.missing)}₫ để áp dụng mã`,
+  USAGE_LIMIT:     'Mã giảm giá đã hết lượt sử dụng',
+  CUSTOMER_LIMIT:  (c) => `Bạn đã dùng mã này đủ ${c.limit} lần`,
 };
 
-function fail(reason, limit) {
-  const m = FAIL_MESSAGE[reason];
-  const message = (typeof m === 'function' ? m(limit) : m) || 'Không thể áp dụng mã giảm giá';
-  return { valid: false, reason, message };
+function fail(check) {
+  const m = FAIL_MESSAGE[check.reason];
+  const message = (typeof m === 'function' ? m(check) : m) || 'Không thể áp dụng mã giảm giá';
+  const body = { valid: false, reason: check.reason, message };
+  if (check.reason === 'MIN_SUBTOTAL') body.missing = check.missing;
+  return body;
 }
 
-// Tổng tiền hàng (số nguyên đồng) + TỔNG số lượng sản phẩm trong giỏ của user.
-// GIÁ VÀ SỐ LƯỢNG LẤY TỪ DB, không tin client.
-async function cartTotals(pool, userId, token) {
-  const now = await sqlNow(pool);
+async function cartTotals(pool, userId, token, now) {
   const cart = await priceCart(pool, { uid: userId, now, token });
   return { subtotal: Math.round(Number(cart.subtotal)), itemCount: cart.itemCount };
 }
 
-// Chống brute-force dò mã: tối đa 20 request / phút, key theo user (fallback IP).
-// express-rate-limit dùng store in-memory sẵn có — không thêm dependency mới.
+const NO_USAGE = { total: 0, byUser: 0 };
+
+function missingOf(check, itemCount) {
+  if (check.reason === 'TOO_FEW_ITEMS') return check.limit - itemCount;
+  if (check.reason === 'MIN_SUBTOTAL') return check.missing;
+  return null;
+}
+
+function toAvailable(voucher, ctx) {
+  const check = checkEligibility(voucher, ctx);
+  return {
+    code: voucher.code,
+    label: voucher.label,
+    percentOff: voucher.percentOff,
+    maxDiscount: voucher.maxDiscount,
+    minItems: voucher.minItems,
+    maxItems: voucher.maxItems,
+    audience: voucher.audience,
+    eligible: check.ok,
+    reason: check.ok ? null : check.reason,
+    missing: check.ok ? null : missingOf(check, ctx.itemCount),
+    estimatedDiscount: check.ok ? calcDiscount(voucher, ctx.subtotal) : null,
+  };
+}
+
+function byAvailability(a, b) {
+  if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+  if (a.percentOff !== b.percentOff) return b.percentOff - a.percentOff;
+  return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+}
+
 const validateLimiter = buildUserActionLimiter({
   windowMs: 60 * 1000,
   limit: 20,
   message: 'Bạn thử mã giảm giá quá nhiều lần, vui lòng đợi một phút rồi thử lại',
 });
 
+const availableLimiter = buildUserActionLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  message: 'Bạn tải danh sách mã giảm giá quá nhiều lần, vui lòng đợi một phút rồi thử lại',
+});
+
 router.use(verifyFirebaseToken);
 
-// ---- POST /api/vouchers/validate ----
+router.get('/available', availableLimiter, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const uid = req.user.id;
+  try {
+    const pool = await getPool();
+    const active = await listActive(pool);
+    const now = await sqlNow(pool);
+    const { subtotal, itemCount } = await cartTotals(pool, uid, req.get('X-Price-Hold-Token'), now);
+    const isFirstTime = active.some(needsCustomerHistory) ? await isFirstTimeCustomer(uid, pool) : false;
+    const usage = await usageCountsByVoucher(pool, active.filter(needsUsage).map(v => v.id), uid);
+    const vouchers = active.map(v => {
+      const used = usage.get(v.id) || NO_USAGE;
+      return toAvailable(v, { subtotal, itemCount, isFirstTime, usedTotal: used.total, usedByUser: used.byUser });
+    }).sort(byAvailability);
+    return res.json({ vouchers });
+  } catch (err) {
+    console.error('[vouchers] available error:', err.message);
+    return res.status(500).json({ status: 'error', message: 'Không tải được danh sách mã giảm giá' });
+  }
+});
+
 router.post('/validate', validateLimiter, async (req, res) => {
-  const rawCode = req.body && req.body.code;
+  const body = req.body || {};
+  const rawCode = body.code;
+  const uid = req.user.id;
 
   let pool;
   try {
@@ -66,40 +120,41 @@ router.post('/validate', validateLimiter, async (req, res) => {
   }
 
   try {
-    const voucher = getVoucher(rawCode);
-
-    // 1) Mã không tồn tại -> NOT_FOUND (message chung, không lộ mã nào có thật).
-    //    Trả sớm: khỏi tốn query giỏ hàng cho mã rác.
-    if (!voucher) {
-      console.warn('[vouchers] validate FAIL NOT_FOUND uid=%s code=%j', req.user.id, rawCode);
-      return res.json(fail('NOT_FOUND'));
+    const live = await findByCode(pool, rawCode);
+    if (!live) {
+      console.warn('[vouchers] validate FAIL NOT_FOUND uid=%s code=%j', uid, rawCode);
+      return res.json(fail({ reason: 'NOT_FOUND' }));
     }
 
-    // Subtotal + số lượng luôn tính từ DB (dùng cho cả nhánh success lẫn các điều kiện).
-    const { subtotal, itemCount } = await cartTotals(pool, req.user.id, req.body ? req.body.priceHoldToken : undefined);
+    const now = await sqlNow(pool);
+    const key = holdKey();
+    const { voucher, held, ignored } = applyHold(live, body.voucherHoldToken, { uid, code: rawCode, now }, key);
+    if (ignored) console.warn('[vouchers] hold IGNORED %s uid=%s code=%s', ignored, uid, live.code);
 
-    // Chỉ query lịch sử mua khi mã thật sự ràng buộc theo nó.
-    const isFirstTime = needsCustomerHistory(voucher)
-      ? await isFirstTimeCustomer(req.user.id)
-      : false;
-
-    // 2) Toàn bộ điều kiện đi qua SEAM chung với lúc đặt đơn (config/vouchers.js).
-    const check = checkEligibility(voucher, { subtotal, itemCount, isFirstTime });
+    const { subtotal, itemCount } = await cartTotals(pool, uid, body.priceHoldToken, now);
+    const isFirstTime = needsCustomerHistory(voucher) ? await isFirstTimeCustomer(uid, pool) : false;
+    const used = needsUsage(voucher) ? await usageCounts(pool, voucher.id, uid) : { total: 0, byUser: 0 };
+    const check = checkEligibility(voucher, {
+      subtotal, itemCount, isFirstTime, usedTotal: used.total, usedByUser: used.byUser,
+    });
     if (!check.ok) {
-      console.warn('[vouchers] validate FAIL %s uid=%s code=%s items=%s',
-        check.reason, req.user.id, voucher.code, itemCount);
-      return res.json(fail(check.reason, check.limit));
+      console.warn('[vouchers] validate FAIL %s uid=%s code=%s items=%s', check.reason, uid, voucher.code, itemCount);
+      return res.json(fail(check));
     }
 
-    // Thành công.
     const discountAmount = calcDiscount(voucher, subtotal);
+    const voucherHoldToken = held ? held.token : issue({ uid, voucher, issuedAt: now }, key);
+    const holdExpiresAt = held ? held.expiresAt : (voucherHoldToken ? new Date(now.getTime() + HOLD_MS) : null);
     return res.json({
       valid: true,
       code: voucher.code,
       label: voucher.label,
+      percentOff: voucher.percentOff,
       discountAmount,
       subtotal,
       total: Math.max(0, subtotal - discountAmount),
+      voucherHoldToken,
+      holdExpiresAt: holdExpiresAt ? holdExpiresAt.toISOString() : null,
     });
   } catch (err) {
     console.error('[vouchers] validate error:', err.message);

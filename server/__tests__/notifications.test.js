@@ -11,8 +11,10 @@ const { hub } = require('../lib/notification-events');
 const { createHub } = require('../lib/support-events');
 const notifications = require('../lib/notifications');
 
-const { NotificationError, TYPES, visibleTypes, createForUser, createForReviewers, list, unreadCount, markRead,
-  markAllRead, removeForRef } = notifications;
+const { NotificationError, TYPES, visibleTypes, createForUser, createForReviewers, createForCustomers, list, unreadCount,
+  markRead, markAllRead, removeForRef } = notifications;
+
+const { notifyVoucherCreated } = require('../lib/notification-sources');
 
 const originalRequest = realSql.Request;
 let calls, respond, published, unsubscribe;
@@ -49,6 +51,7 @@ const VALID = {
   order_status: { orderCode: 'BRZ-0001', status: 'confirmed' },
   order_shipping: { orderCode: 'BRZ-0001', status: 'shipping', shippingStatus: 'in_transit' },
   review_new: { productId: 7, rating: 5 },
+  voucher_new: { code: 'SALE50', percentOff: 20, maxDiscount: 100000 },
 };
 const inserted = id => () => ({ recordset: [{ id }] });
 const forUser = (tx, type, extra = {}) => createForUser(tx, { userId: 4, type, refId: 9, data: VALID[type], ...extra });
@@ -74,7 +77,7 @@ test('lib/notification-events.js dùng hub riêng, tạo từ createHub của su
 });
 
 test('createForUser: dữ liệu hợp lệ của từng type được ghi bằng tham số, trả { id }', async () => {
-  assert.deepEqual([...TYPES], ['order_status', 'order_shipping', 'review_new']);
+  assert.deepEqual([...TYPES], ['order_status', 'order_shipping', 'review_new', 'voucher_new']);
   for (const type of TYPES) {
     calls = [];
     respond = inserted('15');
@@ -84,7 +87,7 @@ test('createForUser: dữ liệu hợp lệ của từng type được ghi bằn
     assert.equal(calls[0].parent, tx);
     assert.deepEqual(calls[0].p, { uid: 4, type, ref: '9', data: JSON.stringify(VALID[type]) });
     assert.match(calls[0].q, /^INSERT INTO dbo\.notifications \(user_id, type, ref_id, data\) OUTPUT INSERTED\.id VALUES \(@uid, @type, @ref, @data\);$/);
-    assert.doesNotMatch(calls[0].q, /BRZ|confirmed|productId|review_new/);
+    assert.doesNotMatch(calls[0].q, /BRZ|confirmed|productId|review_new|SALE50|voucher_new/);
   }
 });
 
@@ -138,6 +141,22 @@ const BAD_DATA = [
   ['review_new', { rating: 5 }],
   ['review_new', { productId: 7, rating: 5, comment: 'sản phẩm tốt' }],
   ['review_new', { productId: 0, rating: 5 }],
+  ['voucher_new', { code: 'SALE50', percentOff: 20 }],
+  ['voucher_new', { code: 'SALE50', maxDiscount: null }],
+  ['voucher_new', { percentOff: 20, maxDiscount: null }],
+  ['voucher_new', { code: 'SALE50', percentOff: 20, maxDiscount: null, label: 'x' }],
+  ['voucher_new', { code: 'sale50', percentOff: 20, maxDiscount: null }],
+  ['voucher_new', { code: 'AB', percentOff: 20, maxDiscount: null }],
+  ['voucher_new', { code: 'A'.repeat(31), percentOff: 20, maxDiscount: null }],
+  ['voucher_new', { code: 'SALE-50', percentOff: 20, maxDiscount: null }],
+  ['voucher_new', { code: 12345, percentOff: 20, maxDiscount: null }],
+  ['voucher_new', { code: 'SALE50', percentOff: 0, maxDiscount: null }],
+  ['voucher_new', { code: 'SALE50', percentOff: 51, maxDiscount: null }],
+  ['voucher_new', { code: 'SALE50', percentOff: 10.5, maxDiscount: null }],
+  ['voucher_new', { code: 'SALE50', percentOff: '20', maxDiscount: null }],
+  ['voucher_new', { code: 'SALE50', percentOff: 20, maxDiscount: 0 }],
+  ['voucher_new', { code: 'SALE50', percentOff: 20, maxDiscount: '100000' }],
+  ['voucher_new', { code: 'SALE50', percentOff: 20, maxDiscount: undefined }],
   ['review_new', { productId: -3, rating: 5 }],
   ['review_new', { productId: 1.5, rating: 5 }],
   ['review_new', { productId: '7', rating: 5 }],
@@ -342,21 +361,72 @@ test('createForReviewers: không có người nhận -> không đăng ký listen
   assert.equal(tx.listenerCount('commit'), 0);
 });
 
-test('visibleTypes: customer -> order_*, role có review:moderate -> review_new, còn lại rỗng', () => {
-  assert.deepEqual(visibleTypes('customer'), ['order_status', 'order_shipping']);
+test('createForCustomers: đúng một câu INSERT ... SELECT theo role customer, gồm cả khách bị chặn, publish sau commit', async () => {
+  respond = () => ({ recordset: [{ user_id: 3 }, { user_id: 8 }, { user_id: 9 }] });
+  const tx = new FakeTx();
+  assert.deepEqual(await createForCustomers(tx, { refId: 12, data: VALID.voucher_new }), { userIds: [3, 8, 9] });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].parent, tx);
+  assert.deepEqual(calls[0].p, { type: 'voucher_new', ref: '12', data: JSON.stringify(VALID.voucher_new), role: 'customer' });
+  assert.equal(calls[0].q, 'INSERT INTO dbo.notifications (user_id, type, ref_id, data) OUTPUT INSERTED.user_id '
+    + 'SELECT u.id, @type, @ref, @data FROM dbo.users u WHERE u.role = @role;');
+  assert.deepEqual(published, []);
+  tx.emit('commit');
+  assert.deepEqual(published, [{ userId: 3 }, { userId: 8 }, { userId: 9 }]);
+});
+
+test('createForCustomers: maxDiscount null được nhận; dữ liệu hoặc refId sai -> TypeError, không ghi', async () => {
+  respond = () => ({ recordset: [] });
+  const data = { code: 'TET2027', percentOff: 5, maxDiscount: null };
+  assert.deepEqual(await createForCustomers(new FakeTx(), { refId: 1, data }), { userIds: [] });
+  assert.equal(calls[0].p.data, '{"code":"TET2027","percentOff":5,"maxDiscount":null}');
+  calls = [];
+  for (const [, bad] of BAD_DATA.filter(item => item[0] === 'voucher_new')) {
+    await assert.rejects(createForCustomers(new FakeTx(), { refId: 1, data: bad }), TypeError, JSON.stringify(bad));
+  }
+  for (const refId of [0, null, undefined, 'abc']) await assert.rejects(createForCustomers(new FakeTx(), { refId, data }), TypeError);
+  assert.equal(calls.length, 0);
+});
+
+test('createForCustomers: rollback hoặc INSERT lỗi -> không publish; không có khách -> không đăng ký listener', async () => {
+  respond = () => ({ recordset: [{ user_id: 3 }] });
+  const tx = new FakeTx();
+  await createForCustomers(tx, { refId: 12, data: VALID.voucher_new });
+  tx.emit('rollback');
+  tx.emit('commit');
+  respond = () => { throw new Error('INSERT hỏng'); };
+  const broken = new FakeTx();
+  await assert.rejects(createForCustomers(broken, { refId: 12, data: VALID.voucher_new }), /INSERT hỏng/);
+  respond = () => ({ recordset: [] });
+  const empty = new FakeTx();
+  await createForCustomers(empty, { refId: 12, data: VALID.voucher_new });
+  assert.deepEqual([broken.listenerCount('commit'), empty.listenerCount('commit'), published], [0, 0, []]);
+});
+
+test('notifyVoucherCreated: chỉ gửi khi isActive đúng true, trả số người nhận', async () => {
+  respond = () => ({ recordset: [{ user_id: 3 }, { user_id: 8 }] });
+  const voucher = { voucherId: 12, code: 'SALE50', percentOff: 20, maxDiscount: 100000 };
+  assert.equal(await notifyVoucherCreated(new FakeTx(), { ...voucher, isActive: true }), 2);
+  assert.deepEqual([calls.length, calls[0].p.ref, calls[0].p.data], [1, '12', JSON.stringify(VALID.voucher_new)]);
+  for (const isActive of [false, undefined, null, 0]) assert.equal(await notifyVoucherCreated(new FakeTx(), { ...voucher, isActive }), 0);
+  assert.equal(calls.length, 1);
+});
+
+test('visibleTypes: customer -> order_* và voucher_new, role có review:moderate -> review_new, còn lại rỗng', () => {
+  assert.deepEqual(visibleTypes('customer'), ['order_status', 'order_shipping', 'voucher_new']);
   assert.deepEqual(visibleTypes('staff'), ['review_new']);
   assert.deepEqual(visibleTypes('admin'), ['review_new']);
   for (const role of ['ghost', '', undefined, null, 7, 'ADMIN']) assert.deepEqual(visibleTypes(role), []);
   const first = visibleTypes('customer');
   first.push('review_new');
-  assert.deepEqual(visibleTypes('customer'), ['order_status', 'order_shipping']);
+  assert.deepEqual(visibleTypes('customer'), ['order_status', 'order_shipping', 'voucher_new']);
 });
 
 test('visibleTypes: theo ma trận quyền hiện hành', () => {
   setPermissionsForTest({ customer: [], staff: [], admin: ['review:moderate'] });
   assert.deepEqual(visibleTypes('staff'), []);
   assert.deepEqual(visibleTypes('admin'), ['review_new']);
-  assert.deepEqual(visibleTypes('customer'), ['order_status', 'order_shipping']);
+  assert.deepEqual(visibleTypes('customer'), ['order_status', 'order_shipping', 'voucher_new']);
   setPermissionsForTest({ customer: [], staff: ['review:moderate'], admin: [] });
   assert.deepEqual(visibleTypes('staff'), ['review_new']);
   assert.deepEqual(visibleTypes('admin'), []);
@@ -405,16 +475,17 @@ test('list: mặc định 20, tối đa 50, before nhận tới giới hạn BIG
   assert.deepEqual(calls.map(c => [c.p.fetch, c.p.before]), [[21, undefined], [51, '9223372036854775807'], [2, '123456789']]);
   assert.ok(!('before' in calls[0].p));
   assert.doesNotMatch(calls[0].q, /@before/);
-  for (const call of calls.slice(1)) assert.match(call.q, /type IN \(@type0, @type1\) AND n\.id < @before ORDER BY n\.id DESC/);
+  for (const call of calls.slice(1)) assert.match(call.q, /type IN \(@type0, @type1, @type2\) AND n\.id < @before ORDER BY n\.id DESC/);
   for (const call of calls) {
     assert.equal(call.p.uid, 41);
     assert.equal(call.p.type0, 'order_status');
     assert.equal(call.p.type1, 'order_shipping');
+    assert.equal(call.p.type2, 'voucher_new');
     assert.match(call.q, /TOP \(@fetch\)/);
     assert.match(call.q, /ORDER BY n\.id DESC OPTION \(RECOMPILE\);/);
     assert.doesNotMatch(call.q, /IS NULL OR/);
     assert.match(call.q, /LEFT JOIN dbo\.products p ON n\.type = 'review_new' AND p\.id = TRY_CAST\(JSON_VALUE\(n\.data, '\$\.productId'\) AS INT\)/);
-    assert.match(call.q, /read_at IS NULL AND type IN \(@type0, @type1\)/);
+    assert.match(call.q, /read_at IS NULL AND type IN \(@type0, @type1, @type2\)/);
     assert.doesNotMatch(call.q, /41|123456789|order_status/);
   }
 });
@@ -464,8 +535,8 @@ test('list: item đúng hình dạng, không có user_id, id / refId là chuỗi
 test('unreadCount: chỉ đếm type nhìn thấy, role không thấy gì -> 0 không truy vấn', async () => {
   respond = () => ({ recordset: [{ unread: 4 }] });
   assert.equal(await unreadCount(fakePool, customer), 4);
-  assert.match(calls[0].q, /^SELECT COUNT\(\*\) AS unread FROM dbo\.notifications WHERE user_id = @uid AND read_at IS NULL AND type IN \(@type0, @type1\);$/);
-  assert.deepEqual(calls[0].p, { uid: 41, type0: 'order_status', type1: 'order_shipping' });
+  assert.match(calls[0].q, /^SELECT COUNT\(\*\) AS unread FROM dbo\.notifications WHERE user_id = @uid AND read_at IS NULL AND type IN \(@type0, @type1, @type2\);$/);
+  assert.deepEqual(calls[0].p, { uid: 41, type0: 'order_status', type1: 'order_shipping', type2: 'voucher_new' });
   calls = [];
   assert.equal(await unreadCount(fakePool, { id: 1, role: 'ghost' }), 0);
   assert.equal(calls.length, 0);
@@ -490,8 +561,8 @@ test('markRead: cập nhật được -> trả { id, unread } và publish một 
   assert.deepEqual(await markRead(fakePool, customer, '123456789'), { id: '123456789', unread: 2 });
   assert.deepEqual(published, [{ userId: 41 }]);
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].p, { id: '123456789', uid: 41, type0: 'order_status', type1: 'order_shipping' });
-  assert.match(calls[0].q, /UPDATE dbo\.notifications SET read_at = SYSUTCDATETIME\(\) WHERE id = @id AND user_id = @uid AND read_at IS NULL AND type IN \(@type0, @type1\);/);
+  assert.deepEqual(calls[0].p, { id: '123456789', uid: 41, type0: 'order_status', type1: 'order_shipping', type2: 'voucher_new' });
+  assert.match(calls[0].q, /UPDATE dbo\.notifications SET read_at = SYSUTCDATETIME\(\) WHERE id = @id AND user_id = @uid AND read_at IS NULL AND type IN \(@type0, @type1, @type2\);/);
   assert.doesNotMatch(calls[0].q, /123456789|41/);
 });
 
@@ -516,8 +587,8 @@ test('markAllRead: trả { updated, unread }, publish khi có thay đổi, khôn
   respond = () => ({ rowsAffected: [3, 1], recordset: [{ unread: 0 }] });
   assert.deepEqual(await markAllRead(fakePool, customer), { updated: 3, unread: 0 });
   assert.deepEqual(published, [{ userId: 41 }]);
-  assert.deepEqual(calls[0].p, { uid: 41, type0: 'order_status', type1: 'order_shipping' });
-  assert.match(calls[0].q, /UPDATE dbo\.notifications SET read_at = SYSUTCDATETIME\(\) WHERE user_id = @uid AND read_at IS NULL AND type IN \(@type0, @type1\);/);
+  assert.deepEqual(calls[0].p, { uid: 41, type0: 'order_status', type1: 'order_shipping', type2: 'voucher_new' });
+  assert.match(calls[0].q, /UPDATE dbo\.notifications SET read_at = SYSUTCDATETIME\(\) WHERE user_id = @uid AND read_at IS NULL AND type IN \(@type0, @type1, @type2\);/);
 
   published = [];
   respond = () => ({ rowsAffected: [0, 1], recordset: [{ unread: 0 }] });
@@ -530,7 +601,7 @@ test('markAllRead: trả { updated, unread }, publish khi có thay đổi, khôn
   assert.deepEqual(published, []);
 });
 
-test('removeForRef: types phải là mảng con không rỗng của 3 type hợp lệ, refId hợp lệ', async () => {
+test('removeForRef: types phải là mảng con không rỗng của các type hợp lệ, refId hợp lệ', async () => {
   respond = () => ({ rowsAffected: [0] });
   for (const types of [undefined, null, 'order_status', [], ['promo'], [1], [null], ['order_status', 'promo'], {}, [['order_status']]]) {
     await assert.rejects(removeForRef(new FakeTx(), types, 5), TypeError);

@@ -104,17 +104,14 @@ const xss = g(r, 'cart-body').children[0].innerHTML;
 check('ten san pham duoc escape', xss.includes('&lt;img src=x onerror=alert(1)&gt;') && !xss.includes('<img src=x'));
 check('duong dan anh duoc escape (khong thoat khoi thuoc tinh src)', xss.includes('a.png&quot; onerror=&quot;alert(2)'));
 
-// Ảnh lỗi -> ảnh dự phòng, đúng một lần (thay onerror inline)
 const img = El('img'); img.classList.add('cart-item-img'); img.setAttribute('src', 'hong.png');
-img.getAttribute = function (k) { return k === 'src' ? img.src || 'hong.png' : null; };
 r.doc.fire('error', { target: img });
-eq('anh loi -> doi sang gc8.png', img.src, 'img/gc8.png');
-img.src = 'img/gc8.png';
-r.doc.fire('error', { target: img });
-eq('anh du phong cung loi -> dung, khong lap', img.src, 'img/gc8.png');
+eq('anh loi -> an anh, giu cho trong', img.style.visibility, 'hidden');
+eq('anh loi -> khong doi sang anh khac', [img.src, img.getAttribute('src')], ['', 'hong.png']);
 const other = El('img'); other.src = 'x.png'; other.getAttribute = function () { return 'x.png'; };
 r.doc.fire('error', { target: other });
 eq('anh khac (khong phai anh gio) -> khong dung vao', other.src, 'x.png');
+check('anh khac (khong phai anh gio) -> khong bi an', other.style.visibility !== 'hidden');
 
 // Hàm cũ vẫn global (không còn bắt buộc cho onclick, giữ cho tương thích)
 ['changeQty', 'removeItem', 'checkout'].forEach(function (k) {

@@ -271,9 +271,7 @@
         console.log('[checkout] ∑lineTotal(subtotal)=', subtotal,
                     '| ship=', ship, '| total=', total, '| SL=', count, '| số dòng=', items.length);
 
-        // Voucher (js/voucher.js) nghe sự kiện này để trừ giảm giá & cập nhật dòng "Tổng".
-        // Phát SAU khi đã set DOM -> voucher.js ghi đè tổng hợp lệ, không bị đua thứ tự.
-        document.dispatchEvent(new CustomEvent('checkout:summary', { detail: { subtotal: subtotal, ship: ship } }));
+        document.dispatchEvent(new CustomEvent('checkout:summary', { detail: { subtotal: subtotal, ship: ship, count: count } }));
         return items;
     }
 
@@ -525,10 +523,14 @@
                 paymentMethod: payChecked ? payChecked.value : ''
             };
 
-            // Voucher (nếu đã áp) — server tính LẠI discount, giá trị client chỉ để tra mã.
             var _vCode = (window.BreezeVoucher && window.BreezeVoucher.getAppliedCode)
                 ? window.BreezeVoucher.getAppliedCode() : null;
-            if (_vCode) payload.voucherCode = _vCode;
+            if (_vCode) {
+                payload.voucherCode = _vCode;
+                var _vHold = typeof window.BreezeVoucher.getHoldToken === 'function'
+                    ? window.BreezeVoucher.getHoldToken() : null;
+                if (_vHold) payload.voucherHoldToken = _vHold;
+            }
             var sentToken = priceHold && priceHold.token ? priceHold.token : null;
             if (sentToken) payload.priceHoldToken = sentToken;
             if (Number.isSafeInteger(shownSubtotal)) payload.expectedSubtotal = shownSubtotal;

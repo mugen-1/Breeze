@@ -191,16 +191,6 @@ ul.products li .product-info .product-price {
     font-weight: 600;
 }
 
-#khung {
-    max-width: 1170px;
-    margin: 0 auto;
-}
-
-.khungchu {
-    text-align: center;
-    margin: 40px 0px;
-}
-
 h5 {
     font-size: 18px;
     color: var(--c-ink);
@@ -210,43 +200,6 @@ h5 {
     display: inline-block;
     color: var(--c-muted);
     font-weight: 600;
-}
-
-ul.hinhanh {
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-
-}
-
-ul.hinhanh li {
-    flex-basis: 25%;
-    padding-left: 15px;
-    padding-right: 15px;
-    box-sizing: border-box;
-    margin-bottom: 30px;
-
-}
-
-ul.hinhanh li img {
-    max-width: 100%;
-    height: auto;
-}
-
-ul.hinhanh li .info {
-    padding: 20px 0px;
-}
-
-ul.hinhanh li .info a {
-    display: block;
-    text-decoration: none;
-}
-
-ul.hinhanh li .info {
-    color: var(--c-ink);
-    font-family: 'Open Sans', sans-serif;
-    padding: 3px 0px;
 }
 
 .product-item {
@@ -798,7 +751,6 @@ hr { border-color: var(--c-line); }
 ul.products li .product-info a.product-cat { color: var(--c-muted) !important; }
 ul.products li .product-info a.product-name { color: #334862 !important; }
 ul.products li .product-info .product-price { color: var(--c-ink) !important; }
-ul.hinhanh li .info { color: var(--c-muted) !important; }
 .pagination a { color: var(--c-ink) !important; background-color: var(--c-surface); }
 .pagination a.active { background-color: var(--c-accent) !important; color: var(--c-on-accent) !important; }
 .pagination a:hover:not(.active) { background-color: var(--c-surface) !important; color: var(--c-ink) !important; }
@@ -810,7 +762,7 @@ ul.hinhanh li .info { color: var(--c-muted) !important; }
 .fa-search { color: var(--c-on-accent) !important; }
 
 
-#wrapper, #khung { background-color: var(--c-bg); }
+#wrapper { background-color: var(--c-bg); }
 
 /* Badge số lượng giỏ — nay gắn trên icon tài khoản (xem js/account-menu.js) */
 .cart-badge {

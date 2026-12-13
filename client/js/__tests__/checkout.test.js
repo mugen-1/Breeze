@@ -34,7 +34,7 @@ check('checkout hien ca hai nhan size',
 eq('tong SL va tien cua hai size',
   [doc.getElementById('co-oi-count').textContent, doc.getElementById('co-oi-subtotal').textContent],
   [3, '300.000₫']);
-eq('voucher nhan subtotal dung', events[0], { subtotal: 300000, ship: 0 });
+eq('voucher nhan subtotal dung', events[0], { subtotal: 300000, ship: 0, count: 3 });
 
 // Du lieu cart tam thoi thieu size hien thi van phai giu hai variant rieng.
 items = [

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
 const shipping = require('./helpers/shipping');
+const { voucherRows } = require('./helpers/vouchers');
 
 process.env.FLASH_HOLD_SECRET = 's'.repeat(40);
 const MIN = 60000;
@@ -58,6 +59,8 @@ class Request {
     const q = raw.replace(/\s+/g, ' ').trim(), p = this.p;
     const d = this.tx && this.tx.data ? this.tx.data : db;
     if (q === 'SELECT SYSUTCDATETIME() AS now;') { nowCalls++; return rs([{ now: clock }]); }
+    const vouchers = voucherRows(q, p);
+    if (vouchers) return rs(vouchers);
     if (q.startsWith('INSERT INTO dbo.audit_logs')) {
       d.audit.push({ action: p.action, after: JSON.parse(p.after_json) });
       return rs([{ id: String(d.audit.length) }]);
