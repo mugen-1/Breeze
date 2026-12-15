@@ -12,7 +12,9 @@ const dbName = 'BreezeSupportTest_' + process.pid + '_' + Date.now();
 if (!/^BreezeSupportTest_[0-9]+_[0-9]+$/.test(dbName) || dbName === config.database) throw Error('Unsafe test database');
 const quoted = '[' + dbName + ']';
 const migration = fs.readFileSync(path.join(serverDir, 'db/migrations/020_customer_support.sql'), 'utf8');
-const waitText = 'quý khách vui lòng đợi ít phút';
+const waitMigration = fs.readFileSync(path.join(serverDir, 'db/migrations/033_support_first_wait_text.sql'), 'utf8');
+const oldWaitText = 'quý khách vui lòng đợi ít phút';
+const waitText = 'quý khách chờ giây lát, chúng tôi sẽ trả lời ngay';
 let pool, created = false, checks = 0;
 
 function adminSql(query) {
@@ -91,6 +93,14 @@ async function main() {
     same('full migration chain seeds no chat data', await counts(), { conversations: 0, messages: 0, guests: 0, actors: 0 });
     await pool.request().batch(migration);
     same('second migration run remains empty', await counts(), { conversations: 0, messages: 0, guests: 0, actors: 0 });
+    const waitCheck = async () => (await pool.request().query(`SELECT object_id,definition,is_disabled,is_not_trusted FROM sys.check_constraints
+      WHERE name='CK_support_messages_system' AND parent_object_id=OBJECT_ID('dbo.support_messages');`)).recordset;
+    const chained = await waitCheck();
+    same('033 in the migration chain leaves one enabled, trusted wait constraint', chained.map(r => [r.is_disabled, r.is_not_trusted]), [[false, false]]);
+    same('033 constraint lists both approved wait wordings', [oldWaitText, waitText].map(s => chained[0].definition.includes("N'" + s + "'")), [true, true]);
+    await pool.request().batch(waitMigration);
+    same('033 rerun keeps the same constraint and seeds nothing', [(await waitCheck())[0].object_id, await counts()],
+      [chained[0].object_id, { conversations: 0, messages: 0, guests: 0, actors: 0 }]);
 
     const owner = await user('owner'), other = await user('other');
     const admin = await user('admin', 'admin'), secondAdmin = await user('admin-two', 'admin');
@@ -129,11 +139,39 @@ async function main() {
     await rejects('unsupported system code is rejected', () => message(cid, { kind: 'system', body: waitText, code: 'online' }));
     await rejects('wait message must preserve approved wording', () => message(cid, { kind: 'system', body: 'Please wait', code: 'first_wait' }));
     await rejects('wait message rejects trailing text/space', () => message(cid, { kind: 'system', body: waitText + ' ', code: 'first_wait' }));
+    for (const approved of [oldWaitText, waitText]) {
+      const variants = { 'trailing space': approved + ' ', 'leading space': ' ' + approved, 'trailing period': approved + '.',
+        'capitalized first letter': approved[0].toUpperCase() + approved.slice(1), 'upper case': approved.toUpperCase(),
+        'decomposed Unicode': approved.normalize('NFD'), 'extra text': approved + ' nhé' };
+      for (const [name, body] of Object.entries(variants)) {
+        await rejects('wait message rejects ' + name + ': ' + approved, () => message(cid, { kind: 'system', body, code: 'first_wait' }));
+      }
+    }
+    await rejects('the other wait-like wording is rejected', () => message(cid, { kind: 'system', body: 'quý khách vui lòng chờ giây lát', code: 'first_wait' }));
     const waits = await Promise.allSettled([message(cid, { kind: 'system', body: waitText, code: 'first_wait' }),
       message(cid, { kind: 'system', body: waitText, code: 'first_wait' })]);
     same('concurrent first-wait inserts persist exactly once', waits.filter(r => r.status === 'fulfilled').length, 1);
     same('second first-wait fails with unique constraint', [2601, 2627].includes(waits.find(r => r.status === 'rejected').reason.number), true);
-    await message(otherCid, { kind: 'system', body: waitText, code: 'first_wait' });
+    await rejects('old wording cannot add a second wait to the same conversation', () => message(cid, { kind: 'system', body: oldWaitText, code: 'first_wait' }), [2601, 2627]);
+    await message(otherCid, { kind: 'system', body: oldWaitText, code: 'first_wait' });
+    checks++; console.log('PASS: old approved wait wording is still accepted');
+    await rejects('new wording cannot add a second wait next to an old one', () => message(otherCid, { kind: 'system', body: waitText, code: 'first_wait' }), [2601, 2627]);
+    same('each conversation keeps exactly one wait, old and new wordings side by side', (await pool.request().input('a', sql.BigInt, cid).input('b', sql.BigInt, otherCid)
+      .query(`SELECT conversation_id,body FROM dbo.support_messages WHERE system_code='first_wait' AND conversation_id IN (@a,@b) ORDER BY conversation_id;`))
+      .recordset.map(r => r.body), [waitText, oldWaitText]);
+    const legacyStart = migration.indexOf('CONSTRAINT CK_support_messages_system CHECK (');
+    const legacyCheck = migration.slice(legacyStart, migration.indexOf('CONSTRAINT FK_support_messages_conversation', legacyStart)).trim().replace(/,$/, '');
+    assert.ok(legacyStart > 0 && legacyCheck.endsWith(')))') && !legacyCheck.includes(waitText), '020 wait constraint extracted');
+    await pool.request().batch('ALTER TABLE dbo.support_messages DROP CONSTRAINT CK_support_messages_system; ALTER TABLE dbo.support_messages WITH NOCHECK ADD ' + legacyCheck + ';');
+    const third = await conversation();
+    await rejects('pre-033 constraint rejects the new wording', () => message(third, { kind: 'system', body: waitText, code: 'first_wait' }));
+    const beforeUpgrade = await pool.request().query('SELECT id,body FROM dbo.support_messages ORDER BY id;');
+    await pool.request().batch(waitMigration);
+    const upgraded = await waitCheck();
+    same('033 upgrades a pre-033 constraint WITH CHECK over existing old and new waits', upgraded.map(r => [r.is_disabled, r.is_not_trusted,
+      r.definition.includes("N'" + waitText + "'"), r.definition.includes("N'" + oldWaitText + "'")]), [[false, false, true, true]]);
+    same('033 upgrade does not modify stored messages', (await pool.request().query('SELECT id,body FROM dbo.support_messages ORDER BY id;')).recordset, beforeUpgrade.recordset);
+    await pool.request().input('cid', sql.BigInt, third).query('DELETE FROM dbo.support_conversations WHERE id=@cid;');
 
     same('Admin read state starts unset', (await pool.request().input('cid', sql.BigInt, cid)
       .query('SELECT admin_read_message_id FROM dbo.support_conversations WHERE id=@cid;')).recordset[0].admin_read_message_id, null);
@@ -163,6 +201,8 @@ async function main() {
     const before = await snapshot();
     await pool.request().batch(migration);
     same('rerun preserves messages, authors, guest credentials and read state', await snapshot(), before);
+    await pool.request().batch(waitMigration);
+    same('033 rerun preserves messages, authors, guest credentials and read state', await snapshot(), before);
     await rejects('author identity cannot be deleted while replies reference it', () => pool.request().input('aid', sql.Int, aid)
       .query('DELETE FROM dbo.support_admin_actors WHERE id=@aid;'));
     const adminCid = await conversation(admin);

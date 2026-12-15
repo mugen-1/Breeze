@@ -154,6 +154,7 @@ body.home .breeze-support-badge {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+.breeze-support-promo { margin-top: 4px; }
 .breeze-support-sender { display: block; margin-top: 6px; color: var(--c-muted); font-size: 10px; letter-spacing: .8px; }
 .breeze-support-transcript { display: flex; flex-direction: column; margin-top: 18px; }
 .breeze-support-transcript > .breeze-support-chat-message + .breeze-support-chat-message { margin-top: 18px; }
@@ -161,8 +162,6 @@ body.home .breeze-support-badge {
 .breeze-support-chat-message--customer { justify-content: flex-end; }
 .breeze-support-chat-message--customer .breeze-support-greeting { background: var(--c-accent); color: var(--c-on-accent); border-radius: 10px 10px 2px 10px; }
 .breeze-support-chat-message--customer .breeze-support-sender { text-align: right; }
-.breeze-support-chat-message--system { justify-content: center; }
-.breeze-support-chat-message--system .breeze-support-greeting { padding: 0; background: transparent; color: var(--c-muted); font-size: 12px; }
 .breeze-support-older { display: block; margin: 16px auto 0; padding: 8px 12px; border: 1px solid var(--c-line); background: var(--c-bg); color: var(--c-ink); font-size: 12px; }
 .breeze-support-refresh:disabled, .breeze-support-older:disabled { cursor: wait; opacity: .45; }
 .breeze-support-form { flex-shrink: 0; margin: 0; padding: 0; border-top: 1px solid var(--c-line); }

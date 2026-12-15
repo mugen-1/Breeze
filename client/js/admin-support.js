@@ -56,15 +56,14 @@
     function renderMessages() {
         var list = $('admin-support-messages'), region = list.parentNode, scrollTop = region.scrollTop;
         list.replaceChildren();
-        // The waiting notice belongs only to the customer's widget. Keep it in
-        // the snapshot so pagination and shared read acknowledgements stay intact.
-        var visible = items.filter(function (message) { return message.kind !== 'system'; });
-        visible.forEach(function (message, index) {
-            var row = node('div', 'adm-support-message adm-support-message--' + message.kind +
-                (api.sameGroup(visible[index - 1], message) ? ' is-continuation' : ''));
+        items.forEach(function (message, index) {
+            var bot = message.kind === 'system';
+            var row = node('div', 'adm-support-message adm-support-message--' + (bot ? 'bot' : message.kind) +
+                (api.sameGroup(items[index - 1], message) ? ' is-continuation' : ''));
             row.appendChild(node('p', '', message.text));
-            if (!api.sameGroup(message, visible[index + 1])) {
-                var sender = message.senderName || tr(message.kind === 'admin' ? 'admSupport.admin' : 'admSupport.customer');
+            if (!api.sameGroup(message, items[index + 1])) {
+                var sender = bot ? 'BREEZE · ' + tr('admSupport.auto') :
+                    message.senderName || tr(message.kind === 'admin' ? 'admSupport.admin' : 'admSupport.customer');
                 var time = dateLabel(message.createdAt);
                 row.appendChild(node('span', 'adm-support-message-caption', sender + (time ? ' · ' + time : '')));
             }

@@ -179,6 +179,8 @@ const STEPS = [
     desc: 'Thông báo (notifications) + support_conversations.customer_read_message_id; không seed' },
   { type: 'sql', file: 'db/migrations/032_vouchers.sql',
     desc: 'Voucher (vouchers) + 3 mã mặc định + orders.voucher_id gán cho đơn cũ + loại thông báo voucher_new' },
+  { type: 'sql', file: 'db/migrations/033_support_first_wait_text.sql',
+    desc: 'CK_support_messages_system: tin chờ first_wait nhận câu cũ hoặc câu mới; không sửa dữ liệu' },
 ];
 
 if (FRESH) {
@@ -200,7 +202,7 @@ let done = 0, skipped = 0;
 
 for (let idx = 0; idx < STEPS.length; idx++) {
   const step = STEPS[idx];
-  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032)_/.test(step.file)) {
+  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032|033)_/.test(step.file)) {
     skipped++;
     continue;
   }

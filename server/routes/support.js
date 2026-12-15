@@ -8,6 +8,7 @@ const { COOKIE, cookieOptions, guestToken, jsonMutation, handle } = require('../
 const { stream } = require('../middleware/support-stream');
 const sessions = require('../lib/support-session');
 const { isBackOffice } = require('../lib/roles');
+const chatPromo = require('../lib/chat-promo');
 function viewer(req, res, next) {
   if (req.headers.authorization !== undefined) return verifyFirebaseToken(req, res, () => {
     if (req.user.role !== 'customer' && req.path !== '/session') return res.status(403).json({ status: 'error', code: 'SUPPORT_CUSTOMER_ONLY', message: 'Admin sử dụng hộp thư quản trị' });
@@ -24,6 +25,16 @@ function principal(req) {
   return { kind: 'guest', hash: support.hashToken(token) };
 }
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.get('/promo', buildUserActionLimiter({ limit: 60 }), handle(async (req, res) => {
+  if (Object.keys(req.query).length) throw new support.SupportError(400, 'SUPPORT_INVALID_INPUT', 'Dữ liệu chat không hợp lệ');
+  let promo;
+  try { promo = await chatPromo.currentPromo(getPool); }
+  catch (error) {
+    console.error('[support] promo failed:', error.code || 'database-error');
+    return res.status(500).json({ status: 'error', code: 'SUPPORT_PROMO_UNAVAILABLE', message: 'Không tải được chương trình' });
+  }
+  res.json({ text: promo.text, name: promo.name });
+}));
 router.use(viewer);
 const sendLimiter = buildUserActionLimiter({ limit: 30, message: 'Bạn gửi quá nhanh, vui lòng đợi một phút' });
 const createLimiter = buildUserActionLimiter({ limit: 5, message: 'Bạn tạo phiên quá nhanh, vui lòng đợi một phút' });

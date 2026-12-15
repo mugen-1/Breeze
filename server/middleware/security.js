@@ -162,6 +162,7 @@ function buildApiLimiter({ windowMs = 15 * 60 * 1000, limit = 300 } = {}) {
     });
   }
   const general = bucket('general'), session = bucket('session'), realtime = bucket('support-realtime');
+  const promo = bucket('support-promo');
   return (req, res, next) => {
     // Mounted at /api: req.path excludes that prefix and the query string.
     const route = req.path.toLowerCase().replace(/\/+$/, '');
@@ -173,6 +174,9 @@ function buildApiLimiter({ windowMs = 15 * 60 * 1000, limit = 300 } = {}) {
       /^Bearer [^\s]+$/i.test(req.headers.authorization || '');
     if ((read && route === '/me') || accountSession) {
       return session(req, res, next);
+    }
+    if (read && route === '/support/promo') {
+      return promo(req, res, next);
     }
     if ((req.method === 'POST' && (route === '/support/heartbeat' || route === '/support/session' || route === '/support/read')) ||
         (read && (route === '/support/events' || route === '/admin/support/events' ||

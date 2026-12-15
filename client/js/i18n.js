@@ -1969,7 +1969,7 @@
             'admSupport.guest': 'Khách vãng lai',
             'admSupport.customer': 'Khách hàng',
             'admSupport.admin': 'Nhân viên',
-            'admSupport.system': 'Hệ thống',
+            'admSupport.auto': 'Tin tự động',
             'admSupport.previous': 'Trước',
             'admSupport.next': 'Sau',
             'admSupport.expired': 'Hội thoại không còn khả dụng hoặc phiên khách đã hết hạn. Vui lòng làm mới danh sách.'
@@ -1995,7 +1995,7 @@
             'admSupport.guest': 'Guest',
             'admSupport.customer': 'Customer',
             'admSupport.admin': 'Staff',
-            'admSupport.system': 'System',
+            'admSupport.auto': 'Automatic message',
             'admSupport.previous': 'Previous',
             'admSupport.next': 'Next',
             'admSupport.expired': 'This conversation is unavailable or its guest session has expired. Please refresh the list.'

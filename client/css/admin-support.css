@@ -62,6 +62,8 @@
 .adm-support-message-caption { margin-top: 6px; font-size: 11px; color: var(--admin-ink-3); overflow-wrap: anywhere; }
 .adm-support-message--admin { align-items: flex-end; align-self: flex-end; }
 .adm-support-message--admin p { border-radius: 10px 10px 2px 10px; background: var(--c-accent); color: var(--c-on-accent); }
+.adm-support-message--bot { align-items: flex-end; align-self: flex-end; }
+.adm-support-message--bot p { border: 1px solid var(--c-line); border-radius: 10px 10px 2px 10px; background: var(--c-surface); color: var(--c-ink); }
 .adm-support-compose { flex-shrink: 0; margin: 0; padding: 16px 20px 12px; border-top: 1px solid var(--admin-border); }
 .adm-support-compose-row { display: flex; align-items: center; gap: 12px; }
 .adm-support-compose textarea { flex: 1; width: 100%; min-width: 0; resize: none; margin: 0; padding: 10px 12px; border: 1px solid var(--admin-border); border-radius: 6px; background: var(--admin-surface); color: var(--admin-ink); font: inherit; font-size: 14px; }

@@ -14,6 +14,7 @@
         var live = null, liveDirty = false, liveTimer, connectionKey = '', historyTail = null;
         var historyReset = 0, renderedReset = 0, historyRevision = null;
         var badge, badgeSr, supportUnread = 0, readId = null, readSending = false;
+        var promoSeq = 0, promoTimer = null, promoController = null, promoBusy = false;
 
         function node(tag, className, parent) {
             var el = document.createElement(tag);
@@ -104,6 +105,9 @@
         greeting.lang = 'vi';
         // Nội dung cố định theo yêu cầu, kể cả hai khoảng trắng trước "bạn".
         greeting.textContent = 'xin chào quý kháchh, chúng tôi có thể giúp gì cho  bạn.';
+        var promo = node('p', 'breeze-support-greeting breeze-support-promo', content);
+        promo.lang = 'vi';
+        promo.hidden = true;
         node('span', 'breeze-support-sender', content).textContent = 'BREEZE';
         var older = label(node('button', 'breeze-support-older', log), 'support.older');
         older.type = 'button'; older.hidden = true;
@@ -215,12 +219,18 @@
         function renderMessages(bottom) {
             transcript.replaceChildren();
             items.forEach(function (item, index) {
-                var row = node('div', 'breeze-support-chat-message breeze-support-chat-message--' + item.kind +
+                var bot = item.kind === 'system';
+                var row = node('div', 'breeze-support-chat-message breeze-support-chat-message--' + (bot ? 'bot' : item.kind) +
                     (api.sameGroup(items[index - 1], item) ? ' is-continuation' : ''), transcript);
+                if (bot) {
+                    var botAvatar = node('span', 'breeze-support-avatar breeze-support-avatar-small', row);
+                    botAvatar.textContent = 'B';
+                    botAvatar.setAttribute('aria-hidden', 'true');
+                }
                 var bubble = node('div', 'breeze-support-message-content', row);
                 node('p', 'breeze-support-greeting', bubble).textContent = item.text;
                 if (!api.sameGroup(item, items[index + 1])) {
-                    var sender = item.kind === 'system' ? tr('admSupport.system') : item.kind === 'admin' ? 'BREEZE' : tr('support.you');
+                    var sender = bot || item.kind === 'admin' ? 'BREEZE' : tr('support.you');
                     var time = stamp(item.createdAt);
                     node('span', 'breeze-support-sender', bubble).textContent = sender + (time ? ' · ' + time : '');
                 }
@@ -315,8 +325,42 @@
                 .then(function () { if (epoch === authEpoch) { sending = false; renderState(); ensureLive(); flushLive(); if (!panel.hidden && permitted) message.focus(); } });
         }
 
+        function stopPromo() {
+            ++promoSeq; promoBusy = false;
+            clearTimeout(promoTimer); promoTimer = null;
+            var controller = promoController; promoController = null;
+            if (controller) controller.abort();
+        }
+        function promoDelay(response) {
+            var seconds = Number(response.headers && response.headers.get ? response.headers.get('retry-after') : NaN);
+            return Math.min(300, Math.max(60, Number.isFinite(seconds) ? seconds : 0)) * 1000;
+        }
+        function loadPromo() {
+            clearTimeout(promoTimer); promoTimer = null;
+            if (promoBusy || panel.hidden || document.hidden || !permitted) return;
+            var seq = ++promoSeq, controller = typeof AbortController === 'function' ? new AbortController() : null;
+            var opts = { method: 'GET', credentials: 'include', cache: 'no-store' };
+            if (controller) opts.signal = controller.signal;
+            promoBusy = true; promoController = controller;
+            Promise.resolve().then(function () {
+                return fetch((window.API_BASE || '') + '/api/support/promo', opts);
+            }).then(function (response) {
+                if (response.status === 429) return promoDelay(response);
+                if (response.status !== 200) return 30000;
+                return response.json().then(function (data) {
+                    if (!data || typeof data.text !== 'string' || !data.text || data.text.length > 300) return 30000;
+                    if (seq === promoSeq && promo.textContent !== data.text) { promo.textContent = data.text; promo.hidden = false; }
+                    return 10000;
+                });
+            }).catch(function () { return 30000; }).then(function (delay) {
+                if (seq !== promoSeq) return;
+                promoBusy = false; promoController = null;
+                if (!panel.hidden && !document.hidden && permitted) promoTimer = setTimeout(loadPromo, delay);
+            });
+        }
         function close(restoreFocus) {
             stopLive();
+            stopPromo();
             var wasOpen = !panel.hidden;
             panel.hidden = true;
             launcher.hidden = false;
@@ -347,6 +391,7 @@
             launcher.setAttribute('aria-expanded', 'true');
             closeBtn.focus();
             loadHistory(false);
+            loadPromo();
         }
         launcher.addEventListener('click', function () {
             syncVisibility();
@@ -444,9 +489,9 @@
         window.addEventListener('online', retryAccess);
         window.addEventListener('focus', retryAccess);
         window.addEventListener('resize', syncVisibility);
-        document.addEventListener('visibilitychange', function () { if (document.hidden) stopLive(); else { ensureLive(); acknowledge(); } });
-        window.addEventListener('pagehide', stopLive);
-        window.addEventListener('pageshow', ensureLive);
+        document.addEventListener('visibilitychange', function () { if (document.hidden) { stopLive(); stopPromo(); } else { ensureLive(); acknowledge(); loadPromo(); } });
+        window.addEventListener('pagehide', function () { stopLive(); stopPromo(); });
+        window.addEventListener('pageshow', function () { ensureLive(); loadPromo(); });
         if (window.MutationObserver) {
             new window.MutationObserver(function (records) {
                 if (records.some(function (r) { return !root.contains(r.target); })) syncVisibility();

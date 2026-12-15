@@ -145,14 +145,59 @@ test('guest session preparation on tab focus cannot block authenticated login', 
   assert.equal((await call('/api/support/session', 'POST', { Authorization: 'Bearer quota-test' })).status, 200);
 });
 
-test('default quotas remain 300 per fifteen minutes for all three groups', async t => {
+test('chat promo polling has its own quota: exhausting it does not block shopping or background routes', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/support/promo')).status, 200);
+  assert.equal((await call('/api/support/promo')).status, 200);
+  const blocked = await call('/api/support/promo');
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).code, 'API_RATE_LIMITED');
+  assert.match(blocked.headers.get('ratelimit'), /remaining=0/);
+  assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+  assert.equal((await call('/api/products')).status, 200);
+  assert.equal((await call('/api/support/unread')).status, 200);
+  assert.equal((await call('/api/me')).status, 401);
+  assert.equal((await call('/api/support/promo')).status, 429);
+});
+
+test('exhausted shopping quota does not block chat promo polling', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/products')).status, 200);
+  assert.equal((await call('/api/cart', 'POST')).status, 200);
+  assert.equal((await call('/api/products')).status, 429);
+  assert.equal((await call('/api/support/promo')).status, 200);
+  assert.equal((await call('/api/support/promo')).status, 200);
+  assert.equal((await call('/api/products')).status, 429);
+});
+
+test('HEAD chat promo shares the promo quota; case, trailing slash and query strings cannot reset it', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/support/promo', 'HEAD')).status, 200);
+  assert.equal((await call('/api/SUPPORT/Promo/?a=1')).status, 200);
+  assert.equal((await call('/api/support/promo', 'HEAD')).status, 429);
+  assert.equal((await call('/api/support/promo')).status, 429);
+  assert.equal((await call('/api/products')).status, 200);
+});
+
+test('POST chat promo is not counted in the promo quota but in the general quota', async t => {
+  const call = await setup(t);
+  assert.equal((await call('/api/support/promo', 'POST')).status, 200);
+  assert.equal((await call('/api/support/promo', 'POST')).status, 200);
+  assert.equal((await call('/api/support/promo', 'POST')).status, 429);
+  assert.equal((await call('/api/products')).status, 429);
+  assert.equal((await call('/api/support/promo')).status, 200);
+  assert.equal((await call('/api/support/promo')).status, 200);
+  assert.equal((await call('/api/support/promo')).status, 429);
+});
+
+test('default quotas remain 300 per fifteen minutes for all four groups', async t => {
   const app = express();
   app.use('/api', buildApiLimiter());
   app.use((_req, res) => res.sendStatus(204));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  for (const path of ['/api/products', '/api/me', '/api/support/events']) {
+  for (const path of ['/api/products', '/api/me', '/api/support/events', '/api/support/promo']) {
     const r = await fetch('http://127.0.0.1:' + server.address().port + path);
     assert.equal(r.status, 204);
     assert.match(r.headers.get('ratelimit-policy'), /^300;w=900$/);

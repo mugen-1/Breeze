@@ -29,7 +29,8 @@ function setup(options = {}) {
     const r = load('customer-support.js', { doc, globals: {
         fetch() { throw Error('No chat request is allowed in Task 1'); },
         localStorage: { setItem: (...args) => storage.push(args), getItem() { throw Error('No saved chat'); } },
-        sessionStorage: { setItem: (...args) => storage.push(args) }
+        sessionStorage: { setItem: (...args) => storage.push(args) },
+        ...options.globals
     }, window: {
         __i18n: i18n,
         getComputedStyle: el => ({ display: el._display || 'block', visibility: el._visibility || 'visible' }),
@@ -209,4 +210,197 @@ function setup(options = {}) {
     const source = read('client/js/customer-support.js');
     check('UI has no inline handlers, HTML injection, chat transport or persistence',
         !/innerHTML|EventSource|localStorage|sessionStorage|WebSocket|\.send\(/.test(source));
+
+    console.log('customer-support.js — dòng giới thiệu chương trình sale');
+    const GREETING = 'xin chào quý kháchh, chúng tôi có thể giúp gì cho  bạn.';
+    const PROMO = 'hiện tại chúng tôi đang có chương trình Flash Sale.';
+    const promoResponse = (data, status = 200, headers = {}) => ({ status, ok: status >= 200 && status < 300,
+        headers: { get: name => headers[name.toLowerCase()] === undefined ? null : headers[name.toLowerCase()] },
+        json: async () => { if (data instanceof Error) throw data; return data; } });
+    function promoFixture(options = {}) {
+        const timers = new Map(), requests = []; let n = 0;
+        const p = setup({ ...options, globals: {
+            setTimeout(fn, ms) { timers.set(++n, { fn, ms }); return n; },
+            clearTimeout(id) { timers.delete(id); },
+            fetch(url, opts) {
+                const req = { url, opts, aborted: false };
+                req.promise = new Promise((resolve, reject) => { req.resolve = resolve; req.reject = reject; });
+                if (opts && opts.signal) opts.signal.addEventListener('abort', () => {
+                    req.aborted = true; req.reject(Object.assign(Error('aborted'), { name: 'AbortError' }));
+                });
+                requests.push(req);
+                return req.promise;
+            }
+        } });
+        p.requests = requests;
+        p.delays = () => [...timers.values()].map(t => t.ms);
+        p.tick = async () => { const due = [...timers.values()]; timers.clear(); due.forEach(t => t.fn()); await wait(); };
+        p.reply = async (data, status, headers) => { requests[requests.length - 1].resolve(promoResponse(data, status, headers)); await wait(); };
+        p.promo = () => byClass(p, 'breeze-support-promo');
+        p.open = async () => { byClass(p, 'breeze-support-launcher').click(); await wait(); };
+        return p;
+    }
+    function watchWrites(el) {
+        const count = { text: 0, hidden: 0 }; let text = el.textContent, hidden = el.hidden;
+        Object.defineProperty(el, 'textContent', { configurable: true, get: () => text, set: v => { count.text++; text = v; } });
+        Object.defineProperty(el, 'hidden', { configurable: true, get: () => hidden, set: v => { count.hidden++; hidden = v; } });
+        return count;
+    }
+
+    const shown = promoFixture(); shown.login(null);
+    eq('promo is not requested before the panel opens', shown.requests.length, 0);
+    check('promo line starts hidden and empty', shown.promo().hidden && shown.promo().textContent === '' && shown.promo().lang === 'vi');
+    await shown.open();
+    eq('opening requests promo exactly once', shown.requests.map(q => q.url), ['/api/support/promo']);
+    const firstOpts = shown.requests[0].opts;
+    check('promo request is a credentialed GET without Authorization or query string',
+        firstOpts.method === 'GET' && firstOpts.credentials === 'include' && !(firstOpts.headers && firstOpts.headers.Authorization) &&
+        !shown.requests[0].url.includes('?'));
+    check('promo stays hidden while the first request is pending', shown.promo().hidden);
+    eq('no follow-up is scheduled while a request is pending', shown.delays(), []);
+    await shown.reply({ text: PROMO, name: 'Flash Sale' });
+    check('promo text is shown', !shown.promo().hidden && shown.promo().textContent === PROMO);
+    const promoContent = shown.promo().parentNode, welcomeRow = promoContent.parentNode;
+    eq('promo bubble sits between greeting and BREEZE sender', promoContent.children.map(el => el.className),
+        ['breeze-support-greeting', 'breeze-support-greeting breeze-support-promo', 'breeze-support-sender']);
+    eq('avatar B appears once for the two welcome bubbles',
+        all(welcomeRow).filter(el => el.className.split(' ').includes('breeze-support-avatar')).map(el => el.textContent), ['B']);
+    eq('BREEZE sender label appears once at the end of the group',
+        all(welcomeRow).filter(el => el.className === 'breeze-support-sender').map(el => el.textContent), ['BREEZE']);
+    eq('greeting stays exact next to the promo', byClass(shown, 'breeze-support-greeting').textContent, GREETING);
+    eq('promo is not added to transcript', byClass(shown, 'breeze-support-transcript').children.length, 0);
+    eq('promo is not stored', shown.storage, []);
+    eq('next promo request 10 seconds after the previous one finished', shown.delays(), [10000]);
+
+    const writes = watchWrites(shown.promo());
+    await shown.tick();
+    eq('polls again after 10 seconds', shown.requests.length, 2);
+    eq('nothing is scheduled while the poll is in flight', shown.delays(), []);
+    shown.doc.hidden = false; shown.doc.fire('visibilitychange'); await wait();
+    eq('visible event during an in-flight poll does not overlap', shown.requests.length, 2);
+    await shown.reply({ text: PROMO, name: 'Flash Sale' });
+    eq('same text does not touch the DOM', [writes.text, writes.hidden], [0, 0]);
+    await shown.tick();
+    await shown.reply({ text: 'hiện tại chúng tôi đang có chương trình Tết rộn ràng.', name: 'Tết rộn ràng' });
+    eq('changed text updates the DOM once', [shown.promo().textContent, writes.text],
+        ['hiện tại chúng tôi đang có chương trình Tết rộn ràng.', 1]);
+
+    const kept = 'hiện tại chúng tôi đang có chương trình Tết rộn ràng.';
+    const failures = [
+        ['HTTP 500', () => shown.reply({ status: 'error', code: 'SUPPORT_PROMO_UNAVAILABLE' }, 500)],
+        ['network error', async () => { shown.requests[shown.requests.length - 1].reject(new TypeError('Failed to fetch')); await wait(); }],
+        ['invalid JSON', () => shown.reply(new SyntaxError('Unexpected token'))],
+        ['JSON without text', () => shown.reply({ name: 'Flash Sale' })],
+        ['empty text', () => shown.reply({ text: '' })],
+        ['non-string text', () => shown.reply({ text: 42 })],
+        ['text over 300 characters', () => shown.reply({ text: 'x'.repeat(301) })],
+        ['HTTP 201 instead of 200', () => shown.reply({ text: 'khác' }, 201)]
+    ];
+    for (const [name, act] of failures) {
+        await shown.tick(); await act();
+        check(name + ' keeps the current line', shown.promo().textContent === kept && !shown.promo().hidden);
+        eq(name + ' retries after 30 seconds', shown.delays(), [30000]);
+    }
+    eq('errors never rewrite the line', writes.text, 1);
+    await shown.tick(); await shown.reply({ text: 'y'.repeat(300) });
+    eq('text of exactly 300 characters is accepted', [shown.promo().textContent.length, shown.delays()], [300, [10000]]);
+
+    const never = promoFixture(); never.login(null); await never.open();
+    await never.reply({}, 500);
+    check('500 before any success keeps promo hidden', never.promo().hidden && never.promo().textContent === '');
+    eq('500 retries after 30 seconds', never.delays(), [30000]);
+    await never.tick(); never.requests[1].reject(new TypeError('offline')); await wait();
+    check('network error before any success keeps promo hidden', never.promo().hidden);
+    eq('network error retries after 30 seconds', never.delays(), [30000]);
+    await never.tick(); await never.reply({ status: 'error' }, 429);
+    check('429 before any success keeps promo hidden', never.promo().hidden);
+    check('no error message is shown to the customer', !byClass(never, 'breeze-support-unavailable').textContent);
+
+    const limited = promoFixture(); limited.login(null); await limited.open();
+    await limited.reply({ text: PROMO });
+    const backoff = [[{ 'retry-after': '120' }, 120000], [{}, 60000], [{ 'retry-after': '9999' }, 300000],
+        [{ 'retry-after': '30' }, 60000], [{ 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' }, 60000]];
+    for (const [headers, ms] of backoff) {
+        await limited.tick(); await limited.reply({ status: 'error', code: 'API_RATE_LIMITED' }, 429, headers);
+        eq('429 ' + JSON.stringify(headers) + ' waits ' + ms / 1000 + ' seconds', limited.delays(), [ms]);
+        check('429 keeps the current line', limited.promo().textContent === PROMO && !limited.promo().hidden);
+    }
+
+    const life = promoFixture(); life.login(null); await life.open();
+    const closeButton = byClass(life, 'breeze-support-close');
+    closeButton.click(); await wait();
+    check('closing aborts the in-flight promo request', life.requests[0].aborted);
+    eq('closing cancels the schedule', life.delays(), []);
+    await life.tick();
+    eq('no promo request while closed', life.requests.length, 1);
+    await life.open();
+    eq('reopening requests promo immediately', life.requests.length, 2);
+    await life.reply({ text: PROMO });
+    closeButton.click(); await wait();
+    eq('closing while waiting cancels the 10 second timer', life.delays(), []);
+    await life.tick();
+    eq('no poll after closing', life.requests.length, 2);
+    await life.open();
+    eq('reopen after a successful load polls immediately', life.requests.length, 3);
+    life.doc.hidden = true; life.doc.fire('visibilitychange'); await wait();
+    check('hidden tab aborts the in-flight promo request', life.requests[2].aborted);
+    eq('hidden tab cancels the schedule', life.delays(), []);
+    await life.tick();
+    eq('no promo request while tab is hidden', life.requests.length, 3);
+    life.doc.hidden = false; life.doc.fire('visibilitychange'); await wait();
+    eq('visible tab with open panel polls immediately', life.requests.length, 4);
+    await life.reply({ text: PROMO });
+    eq('visible tab resumes the 10 second schedule', life.delays(), [10000]);
+    life.doc.hidden = true; life.doc.fire('visibilitychange'); await wait();
+    eq('hidden tab cancels a waiting timer', life.delays(), []);
+    life.doc.hidden = false; life.doc.fire('visibilitychange'); await wait();
+    eq('visible again polls immediately', life.requests.length, 5);
+    life.fireWindow('pagehide'); await wait();
+    check('pagehide aborts the in-flight promo request', life.requests[4].aborted);
+    eq('pagehide cancels the schedule', life.delays(), []);
+    await life.tick();
+    eq('no promo request after pagehide', life.requests.length, 5);
+    closeButton.click(); await wait();
+    life.doc.hidden = false; life.doc.fire('visibilitychange'); await wait();
+    eq('visible tab with closed panel does not poll', life.requests.length, 5);
+
+    const restored = promoFixture(); restored.login(null); await restored.open();
+    await restored.reply({ text: PROMO });
+    restored.fireWindow('pagehide'); await wait();
+    eq('pagehide before bfcache stops the schedule', [restored.delays(), restored.requests.length], [[], 1]);
+    restored.fireWindow('pageshow'); await wait();
+    eq('pageshow with the panel still open polls promo immediately', restored.requests.map(q => q.url), ['/api/support/promo', '/api/support/promo']);
+    restored.fireWindow('pageshow'); await wait();
+    eq('pageshow during an in-flight promo request does not overlap', restored.requests.length, 2);
+    await restored.reply({ text: PROMO });
+    eq('pageshow restarts the 10 second schedule', restored.delays(), [10000]);
+    await restored.tick();
+    eq('restored schedule keeps polling', restored.requests.length, 3);
+    byClass(restored, 'breeze-support-close').click(); await wait();
+    restored.fireWindow('pagehide'); restored.fireWindow('pageshow'); await wait();
+    eq('pageshow with the panel closed does not poll', [restored.requests.length, restored.delays()], [3, []]);
+
+    const switched = promoFixture(); switched.login(null); await switched.open();
+    switched.login({ uid: 'customer-a' });
+    check('auth change aborts the in-flight promo request', switched.requests[0].aborted);
+    eq('auth change cancels the schedule', switched.delays(), []);
+    await wait();
+    await switched.open();
+    eq('customer reopening requests promo again', switched.requests.length, 2);
+    check('customer promo request carries no Authorization header', !(switched.requests[1].opts.headers && switched.requests[1].opts.headers.Authorization));
+
+    const xss = promoFixture(); xss.login(null); await xss.open();
+    await xss.reply({ text: '<img src=x onerror=alert(1)>', name: '<img src=x onerror=alert(1)>' });
+    eq('markup-like promo is shown as literal text', xss.promo().textContent, '<img src=x onerror=alert(1)>');
+    check('markup-like promo creates no element', xss.promo().children.length === 0 && xss.promo().innerHTML === '' &&
+        !all(xss.doc.body).some(el => el.tagName === 'IMG'));
+
+    for (const role of ['admin', 'staff']) {
+        const back = promoFixture(); back.state.result = reply(role + '-a', role);
+        back.login({ uid: role + '-a' }); await wait();
+        byClass(back, 'breeze-support-launcher').click(); await wait();
+        check(role + ' cannot open the customer widget', back.win.BreezeCustomerSupport.open() === false);
+        back.doc.hidden = false; back.doc.fire('visibilitychange'); await back.tick();
+        eq(role + ' never requests /api/support/promo', back.requests.length, 0);
+    }
 })();

@@ -4,7 +4,7 @@ const { sql } = require('../db');
 const { hub } = require('./support-events');
 const { isBackOffice } = require('./roles');
 const GUEST_IDLE_SECONDS = 5 * 60;
-const FIRST_WAIT_TEXT = 'quý khách vui lòng đợi ít phút';
+const FIRST_WAIT_TEXT = 'quý khách chờ giây lát, chúng tôi sẽ trả lời ngay';
 class SupportError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }

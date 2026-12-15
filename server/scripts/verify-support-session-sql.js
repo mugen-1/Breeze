@@ -75,8 +75,8 @@ async function main() {
         same('failed first wait emits no SSE notification', notices.length, emptyNotices);
         await pool.request().query('DROP TRIGGER dbo.support_wait_fixture_fail;');
         const g = await guest('Heartbeat guest');
-        same('first human message and exactly one wait commit together', (await rows(g.conversationId)).map(r => [r.sender_kind, r.body]), [['customer', g.profile.text], ['system', 'quý khách vui lòng đợi ít phút']]);
-        same('first-send response includes persisted wait for immediate UI rendering', g.systemMessage.text, 'quý khách vui lòng đợi ít phút');
+        same('first human message and exactly one wait commit together', (await rows(g.conversationId)).map(r => [r.sender_kind, r.body]), [['customer', g.profile.text], ['system', 'quý khách chờ giây lát, chúng tôi sẽ trả lời ngay']]);
+        same('first-send response includes persisted wait for immediate UI rendering', g.systemMessage.text, 'quý khách chờ giây lát, chúng tôi sẽ trả lời ngay');
         const replay = await support.startGuest(pool, support.guestInput(g.profile), g.token);
         same('retry reuses the same system message ID', replay.systemMessage.id, g.systemMessage.id);
         same('retry does not create another human or system message', (await rows(g.conversationId)).length, 2);
@@ -187,7 +187,7 @@ async function main() {
         await until(() => ui.get('breeze-support-panel').getAttribute('aria-busy') === 'false', 'UI first load');
         ui.get('breeze-support-name').value = 'UI guest'; ui.get('breeze-support-email').value = 'ui@example.test'; ui.get('breeze-support-message').value = 'UI first question'; ui.byClass('breeze-support-form').fire('submit');
         await until(() => ui.get('breeze-support-message').value === '', 'UI send');
-        check('UI first POST renders persisted wait immediately', text(ui.byClass('breeze-support-transcript')).includes('quý khách vui lòng đợi ít phút'));
+        check('UI first POST renders persisted wait immediately', text(ui.byClass('breeze-support-transcript')).includes('quý khách chờ giây lát, chúng tôi sẽ trả lời ngay'));
         const pageTwo = setup('widget', { lifecycle: true, stream: true, fetch: browserFetch }); clients.push(pageTwo); pageTwo.login(null); await pageTwo.win.BreezeSupportSession.prepare(null); pageTwo.byClass('breeze-support-launcher').click();
         await until(() => text(pageTwo.byClass('breeze-support-transcript')).includes('UI first question'), 'second tab history');
         ui.state.token = 'ui'; ui.login({ uid: uids.get('ui') }, 'customer'); await ui.win.BreezeSupportSession.prepare(uids.get('ui'));
@@ -204,7 +204,7 @@ async function main() {
             body: { messageId: snapshot.messages.find(m => m.kind === 'customer').id, messageCount: snapshot.messageCount } });
         same('pre-merge read snapshot cannot acknowledge newly merged history', [staleRead.status, staleRead.body.code], [409, 'SUPPORT_HISTORY_CHANGED']);
         await until(() => text(ui.byClass('breeze-support-transcript')).includes('Merge into open account question'), 'open account reset after merge');
-        same('open account replaces deleted cached wait instead of showing two waits', ui.byClass('breeze-support-transcript').children.filter(el => el.className.endsWith('--system')).length, 1);
+        same('open account replaces deleted cached wait instead of showing two waits', ui.byClass('breeze-support-transcript').children.filter(el => el.className.split(' ').includes('breeze-support-chat-message--bot')).length, 1);
         same('no lifecycle chat, name or token is persisted in browser storage', clients.flatMap(c => c.writes), []);
         check('all surviving conversations have at most one automatic wait', !(await pool.request().query("SELECT conversation_id FROM dbo.support_messages WHERE system_code='first_wait' GROUP BY conversation_id HAVING COUNT(*)>1;")).recordset.length);
         console.log('Support lifecycle + SQL verification:', checks, 'checks passed. Configured store unchanged.');

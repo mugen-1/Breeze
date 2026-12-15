@@ -11,7 +11,7 @@ const text = el => el.textContent + el.children.map(text).join('');
 const i18n = () => { const value = load('i18n.js').win.__i18n; value.current = 'vi'; return value; };
 const navigation = ['dashboard', 'products', 'statistics', 'orders', 'blacklist', 'vouchers', 'flashsales', 'users', 'feedback', 'reviews', 'suppliers', 'receipts'];
 function setup(kind, opts = {}) {
-    const doc = makeDoc(), calls = [], writes = [], callbacks = [];
+    const doc = makeDoc(), calls = [], writes = [], callbacks = [], promoCalls = [];
     const state = { user: null, role: 'admin', roleResult: null, handle: null, token: null, valid: true };
     const create = doc.createElement;
     doc.createElement = tag => {
@@ -45,6 +45,7 @@ function setup(kind, opts = {}) {
         }
     };
     const http = (url, options = {}) => {
+        if (url === '/api/support/promo') { promoCalls.push({ url, options }); return new Promise(() => {}); }
         const call = { url, options, body: options.body ? JSON.parse(options.body) : undefined }; calls.push(call);
         if (opts.fetch) return opts.fetch(url, options);
         if (state.handle) { const result = state.handle(call); if (result !== undefined) return Promise.resolve(result); }
@@ -67,7 +68,7 @@ function setup(kind, opts = {}) {
             getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) }
     });
     if (kind === 'admin') doc.fire('DOMContentLoaded');
-    return { ...r, state, calls, writes, navs, get: id => doc.getElementById(id),
+    return { ...r, state, calls, writes, navs, promoCalls, get: id => doc.getElementById(id),
         byClass: name => all(doc.body).find(el => el.className.split(' ').includes(name)),
         login(user, role) {
             state.user = user; if (role) state.role = role; auth.ready = true;
