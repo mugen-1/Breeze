@@ -29,6 +29,7 @@ function setup(opts) {
   const r = load('auth.js', {
     deps: ['routes.js', 'utils-i18n.js'],
     window: { location: { href: '', search: opts.search || '' },
+      BreezePurchase: opts.purchase ? { requested() { return true; }, resume(uid, role) { opts.purchase.push(role); return Promise.resolve(); }, recovery() {} } : undefined,
       BreezeSupportSession: opts.prepare ? { prepare(uid) { steps.push('prepare:' + uid); return opts.prepare(); } } : undefined },
     globals: {
       fetch: function (url, init) {
@@ -142,6 +143,72 @@ console.log('auth.js');
   await wait();
   eq('staff trong luong thanh toan -> giu form', r.win.location.href, '');
   eq('staff khong duoc dat hang', r.byId('login-msg').textContent, 'au.errBadAccount');
+
+  for (const [search, want] of [
+    ['?redirect=product&id=7&variant=70', 'product.html?id=7&variant=70'],
+    ['?redirect=product&id=7', 'product.html?id=7'],
+    ['?redirect=product&id=0&variant=5', 'product.html?id=0&variant=5'],
+    ['?redirect=product.html&id=2147483647&variant=2147483647', 'product.html?id=2147483647&variant=2147483647'],
+    ['?redirect=product&id=7&variant=0', 'product.html?id=7'],
+    ['?redirect=product&id=7&variant=-3', 'product.html?id=7'],
+    ['?redirect=product&id=7&variant=abc', 'product.html?id=7'],
+    ['?redirect=product&id=7&variant=2147483648', 'product.html?id=7'],
+    ['?redirect=product&id=7&variant=' + encodeURIComponent('//evil.example'), 'product.html?id=7'],
+    ['?redirect=product&id=abc', 'index.html'],
+    ['?redirect=product&id=-1', 'index.html'],
+    ['?redirect=product&id=1.5', 'index.html'],
+    ['?redirect=product&id=07', 'index.html'],
+    ['?redirect=product&id=2147483648', 'index.html'],
+    ['?redirect=product&id=', 'index.html'],
+    ['?redirect=product', 'index.html'],
+    ['?redirect=product&id=' + encodeURIComponent('//evil.example/x'), 'index.html'],
+    ['?redirect=product&id=' + encodeURIComponent('https://evil.example/product.html?id=7'), 'index.html'],
+    ['?redirect=' + encodeURIComponent('https://evil.example/product.html') + '&id=7', 'product.html?id=7'],
+  ]) {
+    r = setup({ search, me: { role: 'customer' } });
+    r.login();
+    await wait();
+    eq('customer ' + search + ' -> ' + want, r.win.location.href, want);
+  }
+  for (const role of ['admin', 'staff']) {
+    r = setup({ search: '?redirect=product&id=7&variant=70', me: { role } });
+    r.login();
+    await wait();
+    eq(role + ' redirect=product -> van vao giao dien quan tri', r.win.location.href, 'admin.html');
+    eq(role + ' redirect=product -> khong bao loi', r.byId('login-msg').textContent, '');
+  }
+
+  for (const search of ['?redirect=favourites', '?redirect=favourites.html', '?redirect=' + encodeURIComponent('/favourites')]) {
+    r = setup({ search, me: { role: 'customer' } });
+    r.login();
+    await wait();
+    eq('customer ' + search + ' -> trang yeu thich', r.win.location.href, 'favourites.html');
+  }
+  r = setup({ search: '?redirect=' + encodeURIComponent('https://evil.example/favourites.html'), me: { role: 'customer' } });
+  r.login();
+  await wait();
+  eq('customer redirect=favourites tu domain la -> van o trong site', r.win.location.href, 'favourites.html');
+  for (const role of ['admin', 'staff']) {
+    r = setup({ search: '?redirect=favourites', me: { role } });
+    r.login();
+    await wait();
+    eq(role + ' redirect=favourites -> van vao giao dien quan tri', r.win.location.href, 'admin.html');
+    eq(role + ' redirect=favourites -> khong bao loi', r.byId('login-msg').textContent, '');
+  }
+  const resumed = [];
+  r = setup({ search: '?redirect=favourites', me: { role: 'customer' }, purchase: resumed });
+  r.login();
+  await wait();
+  eq('mua ngay dang cho + redirect=favourites -> van ve gio hang', r.win.location.href, 'cart.html');
+  eq('mua ngay dang cho -> tiep tuc mua voi role customer', resumed, ['customer']);
+  r = setup({ search: '?redirect=checkout', me: { role: 'customer' } });
+  r.login();
+  await wait();
+  eq('redirect=checkout khong doi', r.win.location.href, 'checkout.html');
+  r = setup({ search: '?redirect=product&id=7&variant=70', me: { role: 'customer' } });
+  r.login();
+  await wait();
+  eq('redirect=product khong doi', r.win.location.href, 'product.html?id=7&variant=70');
 
   for (const opts of [
     { status: 401 }, { status: 401, search: '?redirect=checkout' },

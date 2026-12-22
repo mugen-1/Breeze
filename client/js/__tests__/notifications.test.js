@@ -686,6 +686,95 @@ function click(row, extra) {
     }
 
     {
+        const stock = (id, refId, data, product, extra) => Object.assign({ id: String(id), type: 'back_in_stock', refId, data, read: false,
+            createdAt: ago(5 * 60 * 1000), product }, extra || {});
+        const texts = r => r.rows().map(x => x.querySelector('.notif-text').textContent);
+        const openWith = async items => {
+            const r = setup();
+            r.state.unread = { notifications: items.length, support: 0 };
+            r.state.list = page(items, null, items.length);
+            r.login({ uid: 'u1' });
+            await wait();
+            r.open();
+            await wait();
+            return r;
+        };
+        {
+            const r = await openWith([
+                stock(9, '41', { productId: 12, size: 'M', color: 'Đen' }, { name: 'Áo X', nameEn: 'Shirt X' }),
+                stock(8, '42', { productId: 12, size: 'L', color: null }, { name: 'Áo X', nameEn: 'Shirt X' }, { read: true }),
+                stock(7, '43', { productId: 13, size: null, color: 'Trắng' }, { name: 'Túi Y', nameEn: '' }),
+                stock(6, '44', { productId: 14, size: null, color: null }, { name: 'Ví Z', nameEn: 'Wallet Z' }),
+                order(5, 'confirmed')
+            ]);
+            eq('có hàng trở lại: chỉ ghép phần có giá trị, tiếng Việt', texts(r).slice(0, 4), [
+                'Áo X, size M, màu Đen đã có hàng trở lại', 'Áo X, size L đã có hàng trở lại',
+                'Túi Y, màu Trắng đã có hàng trở lại', 'Ví Z đã có hàng trở lại']);
+            eq('biểu tượng trái tim cho thông báo có hàng', r.rows().map(x => x.querySelector('.notif-icon').querySelector('i').className),
+                ['fa fa-heart', 'fa fa-heart', 'fa fa-heart', 'fa fa-heart', 'fa fa-shopping-bag']);
+            eq('mở đúng sản phẩm và biến thể', r.rows().map(x => x.getAttribute('href')).slice(0, 4), [
+                'product.html?id=12&variant=41', 'product.html?id=12&variant=42', 'product.html?id=13&variant=43', 'product.html?id=14&variant=44']);
+            eq('đường dẫn dựng qua BreezeRoutes', r.rows()[0].getAttribute('href'), r.win.BreezeRoutes.to('product', { id: 12, variant: '41' }));
+            eq('chưa đọc / đã đọc như các loại khác', r.rows().map(x => x.classList.contains('is-unread')).slice(0, 2), [true, false]);
+            eq('loại cũ không đổi', [texts(r)[4], r.rows()[4].getAttribute('href')], ['Đơn hàng #BR5 đã được xác nhận', r.win.BreezeRoutes.to('orders', { order: '105' })]);
+            I18N.current = 'en';
+            r.doc.fire('langchange');
+            eq('có hàng trở lại: tiếng Anh, tên tiếng Anh, thiếu tên tiếng Anh thì dùng tên tiếng Việt', texts(r).slice(0, 4), [
+                'Shirt X, size M, color Đen is back in stock', 'Shirt X, size L is back in stock',
+                'Túi Y, color Trắng is back in stock', 'Wallet Z is back in stock']);
+            I18N.current = 'vi';
+            r.doc.fire('langchange');
+            const post = defer();
+            r.state.handler = c => c.method === 'POST' ? post.promise : undefined;
+            const event = click(r.rows()[0]);
+            check('bấm thông báo có hàng: chặn điều hướng, chờ đánh dấu đã đọc', event.prevented && r.location.href === '');
+            eq('đánh dấu đã đọc đúng thông báo có hàng', r.calls().filter(c => c.method === 'POST').map(c => c.url), ['/api/notifications/9/read']);
+            post.resolve({ id: '9', unread: 2 });
+            await wait();
+            eq('sau đó sang trang sản phẩm đúng biến thể', r.location.href, 'product.html?id=12&variant=41');
+        }
+        {
+            const r = await openWith([stock(9, '5', { productId: 0, size: 'S', color: 'Xanh' }, { name: 'Mũ', nameEn: 'Hat' })]);
+            eq('productId = 0 vẫn mở đúng sản phẩm', r.rows()[0].getAttribute('href'), 'product.html?id=0&variant=5');
+            eq('productId = 0 vẫn hiện tên', texts(r), ['Mũ, size S, màu Xanh đã có hàng trở lại']);
+            const event = click(r.rows()[0]);
+            await wait();
+            check('productId = 0 điều hướng đúng sau khi đánh dấu đã đọc', event.prevented && r.location.href === 'product.html?id=0&variant=5');
+        }
+        {
+            const hostile = '<img src=x onerror=alert(1)>';
+            const r = await openWith([
+                stock(9, '41', { productId: 12, size: 'M', color: 'Đen' }, null),
+                stock(8, '42', { productId: 12, size: 'M', color: 'Đen' }, { name: '  ', nameEn: '' }),
+                stock(7, '43', { productId: 12, size: hostile, color: hostile }, { name: hostile, nameEn: hostile }),
+                stock(6, 'x', { productId: 12, size: 'M', color: null }, { name: 'Áo X', nameEn: 'Shirt X' }),
+                stock(5, '45', { productId: 'abc', size: 'M', color: null }, { name: 'Áo X', nameEn: 'Shirt X' }),
+                stock(4, '46', null, { name: 'Áo X', nameEn: 'Shirt X' })
+            ]);
+            const generic = 'Sản phẩm bạn yêu thích đã có hàng trở lại';
+            eq('thiếu tên sản phẩm -> câu chung', texts(r).slice(0, 2), [generic, generic]);
+            eq('tên có thẻ HTML chỉ là chữ', texts(r)[2], hostile + ', size ' + hostile + ', màu ' + hostile + ' đã có hàng trở lại');
+            check('dữ liệu từ server không bao giờ thành thẻ HTML', r.panel.querySelector('img') === null);
+            eq('mã biến thể sai -> mở sản phẩm không kèm biến thể', r.rows()[3].getAttribute('href'), 'product.html?id=12');
+            eq('mã sản phẩm sai hoặc thiếu -> mở trang yêu thích', [r.rows()[4].getAttribute('href'), r.rows()[5].getAttribute('href')],
+                [r.win.BreezeRoutes.to('favourites'), r.win.BreezeRoutes.to('favourites')]);
+            I18N.current = 'en';
+            r.doc.fire('langchange');
+            eq('thiếu tên sản phẩm -> câu chung tiếng Anh', texts(r)[0], 'A product in your favorites is back in stock');
+            I18N.current = 'vi';
+            r.doc.fire('langchange');
+        }
+        ['notif.stock.back', 'notif.stock.size', 'notif.stock.color', 'notif.stock.generic'].forEach(k =>
+            check('đủ vi và en: ' + k, typeof I18N.UI.vi[k] === 'string' && !!I18N.UI.vi[k] && typeof I18N.UI.en[k] === 'string' && !!I18N.UI.en[k]));
+        check('câu có hàng trở lại có chỗ cho tên', /\{item\}/.test(I18N.UI.vi['notif.stock.back']) && /\{item\}/.test(I18N.UI.en['notif.stock.back']));
+    }
+
+    {
+        const source = read('client/js/admin-notifications.js');
+        check('chuông quản trị không hiện thông báo có hàng', !/back_in_stock/.test(source) && /ITEM_VIEW = \{ review_new: 'reviews' \}/.test(source));
+    }
+
+    {
         const source = read('client/js/notifications.js');
         check('script never builds markup from data or opens its own transport', !/innerHTML|insertAdjacentHTML|EventSource|XMLHttpRequest|\bfetch\(|localStorage|sessionStorage|eval\(|new Function/.test(source));
         check('script never spells a page file name', !/\.html/.test(source));

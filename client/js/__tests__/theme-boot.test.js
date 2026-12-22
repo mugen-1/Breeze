@@ -1,6 +1,6 @@
 /* theme-boot.js — gắn data-theme lên <html> TRƯỚC khi vẽ, thay script inline ở 3 trang
    tĩnh (admin, checkout, invoice) mà CSP chặn. Nhánh tự động phải cho KẾT QUẢ Y HỆT
-   snippet chống FOUC trong server/views/partials/head.ejs (18 trang EJS) — test đọc thẳng
+   snippet chống FOUC trong server/views/partials/head.ejs (19 trang EJS) — test đọc thẳng
    snippet đó ra chạy cùng một ma trận, lệch là đỏ. */
 const fs = require('fs');
 const path = require('path');

@@ -9,6 +9,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 const { EventEmitter } = require('node:events');
 const notify = require('./helpers/fake-notifications');
 const { hub } = require('../lib/notification-events');
@@ -43,6 +44,7 @@ class Request {
   async query(query) {
     const q = query.replace(/\s+/g, ' ').trim();
     const p = this.params;
+    const available = availability.handle(q, p); if (available) return available;
     queries.push(q);
     assert.ok(this.tx, 'SQL xoá đơn phải nằm trong 1 transaction');
     if (q.startsWith('SELECT id, status FROM dbo.orders')) {
@@ -184,6 +186,22 @@ for (const stage of ['product-6', 'movement', 'delete']) {
     assert.deepEqual(events, ['begin', 'rollback']);
   });
 }
+
+test('ghi thông báo có hàng lại lỗi -> rollback toàn bộ: đơn còn nguyên, kho không đổi, không movement', async (t) => {
+  quiet(t);
+  const before = clone(db);
+  availability.flip(5, 50);
+  availability.fail = new Error('thông báo có hàng lại giả lỗi');
+  try {
+    const reply = await del();
+    assert.equal(reply.status, 500);
+    assert.ok(availability.calls.includes('notify:50'));
+    assert.deepEqual(db, before);
+    assert.deepEqual([events, published], [['begin', 'rollback'], []]);
+  } finally {
+    availability.reset();
+  }
+});
 
 test('không có đơn -> 404 như cũ, rollback, không chạy DELETE', async () => {
   const reply = await del(8);

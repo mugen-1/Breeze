@@ -1,0 +1,32 @@
+
+    <main class="fav-wrapper" id="fav-wrapper">
+        <h1 class="fav-heading" id="fav-heading" tabindex="-1" data-i18n="fav.heading">Sản Phẩm Yêu Thích</h1>
+
+        <div class="fav-notice" id="fav-loading" role="status">
+            <p data-i18n="fav.loading">Đang tải danh sách yêu thích…</p>
+        </div>
+
+        <div class="fav-notice" id="fav-error" role="alert" hidden>
+            <i class="fa fa-exclamation-circle" aria-hidden="true"></i>
+            <p data-i18n="fav.error">Không tải được danh sách yêu thích.</p>
+            <button type="button" class="fav-btn" id="fav-retry" data-action="fav-retry" data-i18n="fav.retry">Thử lại</button>
+        </div>
+
+        <div class="fav-notice" id="fav-empty" hidden>
+            <p data-i18n="fav.empty">Bạn chưa có sản phẩm yêu thích nào.</p>
+            <a class="fav-link" id="fav-continue" href="<%= R.href('index') %>" data-i18n="fav.continue">Tiếp tục mua sắm</a>
+        </div>
+
+        <div class="fav-notice" id="fav-guest" hidden>
+            <i class="fa fa-user-circle-o" aria-hidden="true"></i>
+            <p data-i18n="fav.guest">Vui lòng đăng nhập để xem sản phẩm yêu thích.</p>
+            <a class="fav-link" id="fav-login" href="<%= R.href('login', { redirect: 'favourites' }) %>" data-i18n="fav.login">Đăng nhập</a>
+        </div>
+
+        <div class="fav-notice" id="fav-forbidden" hidden>
+            <i class="fa fa-lock" aria-hidden="true"></i>
+            <p data-i18n="fav.customerOnly">Trang này chỉ dành cho tài khoản khách hàng.</p>
+        </div>
+
+        <ul class="fav-grid" id="fav-list" aria-label="Danh sách sản phẩm yêu thích" data-i18n-aria="fav.listAria" hidden></ul>
+    </main>

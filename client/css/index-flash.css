@@ -152,12 +152,14 @@
     color: var(--c-flash-badge-ink);
 }
 .flash-badge-soldout {
-    right: 10px;
+    top: 38px;
+    left: 10px;
     background: var(--c-home-cta-bg);
     color: var(--c-home-cta-ink);
     border: 1px solid var(--c-home-cta-ink);   /* tách badge khỏi ảnh nền sáng */
     text-transform: uppercase;
 }
+.flash-badge-pct[hidden] + .flash-badge-soldout { top: 10px; }
 /* Nền khung ảnh mặc định là --c-cream (đổi theo theme) — ảnh hết hàng mờ đi sẽ lộ nền đó,
    nên khung ảnh Flash Sale dùng nền hằng số để giống nhau ở light và dark. color: link
    ảnh không đặt màu thì lấy màu link mặc định của trình duyệt (đổi theo color-scheme),

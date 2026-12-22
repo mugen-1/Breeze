@@ -126,6 +126,7 @@
   var NAV_TARGETS = {
     profile: 'profile',   // Thông tin tài khoản
     cart: 'cart',         // Giỏ hàng
+    favourites: 'favourites',
     orders: 'orders',     // Đơn hàng ("Đơn Hàng Của Tôi")
   };
 
@@ -218,6 +219,7 @@
         '<button type="button" class="acct-pop-btn" data-act="cart" role="menuitem">' +
           _t('acc.cart') + '<span class="cart-badge acct-pop-badge">0</span>' +
         '</button>' +
+        '<button type="button" class="acct-pop-btn" data-act="favourites" role="menuitem">' + _t('acc.favourites') + '</button>' +
         '<button type="button" class="acct-pop-btn" data-act="orders" role="menuitem">' + _t('acc.orders') + '</button>' +
         '<button type="button" class="acct-pop-btn acct-pop-btn--sep" data-act="logout" role="menuitem">' + _t('com.signout') + '</button>';
     } else {

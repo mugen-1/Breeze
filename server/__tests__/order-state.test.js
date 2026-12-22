@@ -5,6 +5,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 const { EventEmitter } = require('node:events');
 const notify = require('./helpers/fake-notifications');
 const { hub } = require('../lib/notification-events');
@@ -73,6 +74,7 @@ class Request {
   async query(query) {
     const q = query.replace(/\s+/g, ' ').trim();
     const p = this.params;
+    const available = availability.handle(q, p); if (available) return available;
     state.queries.push({ q, p });
     if (q.includes('dbo.notifications') && state.failNotify) throw new Error('thông báo giả lỗi');
     const notified = notify.handle(q, p, { rows: state.notifications });

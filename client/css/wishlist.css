@@ -1,0 +1,43 @@
+.product-item .product-top { position: relative; }
+
+.wish-heart {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--c-line);
+    border-radius: 50%;
+    background: var(--c-bg);
+    color: var(--c-ink);
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 8px var(--c-shadow);
+    transition: transform .2s ease, color .2s ease;
+}
+.wish-heart[hidden] { display: none; }
+.wish-heart .fa { font-size: 18px; color: inherit; }
+.wish-heart.is-liked { color: var(--c-danger); }
+.wish-heart:hover { transform: scale(1.06); }
+.wish-heart:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.wish-heart[aria-busy="true"] { cursor: progress; }
+
+body.home .wish-heart {
+    border-color: var(--c-home-cta-ink);
+    background: var(--c-home-cta-bg);
+    color: var(--c-home-cta-ink);
+}
+body.home .wish-heart.is-liked { color: var(--c-flash-badge-bg); }
+body.home .wish-heart:focus-visible { outline-color: var(--c-home-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+    .wish-heart { transition: none; }
+    .wish-heart:hover { transform: none; }
+}

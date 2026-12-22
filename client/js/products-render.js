@@ -142,6 +142,7 @@
       window._injectAddToCartButtons();
     }
     applyCartLabels();
+    if (window.BreezeWishlist) window.BreezeWishlist.decorate(listEl);
   }
 
   // ---- cập nhật tên khi đổi ngôn ngữ (không dựng lại để giữ trạng thái nút) ----

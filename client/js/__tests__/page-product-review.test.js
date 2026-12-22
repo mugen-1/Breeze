@@ -46,8 +46,8 @@ function setup(product=P,search='?id=17'){
     /<button\b(?=[^>]*\btype="button")(?=[^>]*\bclass="pd-add")(?=[^>]*\bdata-action="add-to-cart")[^>]*>/.test(actionButtons[0]||''));
   check('second action retains Buy now selector, identity and translation',
     /<button\b(?=[^>]*\btype="button")(?=[^>]*\bclass="pd-buy-now")(?=[^>]*\bid="pd-buy-now")(?=[^>]*\bdata-i18n="pd.buyNow")[^>]*>/.test(actionButtons[1]||''));
-  check('Review is directly below the purchase group and retains its dialog target',
-    !!actionGroup && /^\s*<button\b(?=[^>]*\bclass="pd-review")(?=[^>]*\bid="pd-review-open")(?=[^>]*\baria-controls="pd-review-dialog")[^>]*>/.test(view.slice(actionGroup.index+actionGroup[0].length)));
+  check('Review is directly below the favorites row under the purchase group and retains its dialog target',
+    !!actionGroup && /^\s*<div class="pd-wish-row"[^>]*>[\s\S]*?<\/div>\s*<button\b(?=[^>]*\bclass="pd-review")(?=[^>]*\bid="pd-review-open")(?=[^>]*\baria-controls="pd-review-dialog")[^>]*>/.test(view.slice(actionGroup.index+actionGroup[0].length)));
   eq('one static review modal instance', (view.match(/id="pd-review-overlay"/g)||[]).length,1);
   check('accessible dialog links title and subtitle',/id="pd-review-dialog"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="pd-review-title"[^>]*aria-describedby="pd-review-subtitle"/.test(view));
   check('content now contains UI-2 form without public review records',/id="pd-review-content"[\s\S]*id="pd-review-form"/.test(view)&&!/\breview-(?:card|average|count)\b/.test(view.slice(view.indexOf('id="pd-review-overlay"'))));

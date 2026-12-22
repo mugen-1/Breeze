@@ -63,6 +63,7 @@ const SUB_ROUTERS = new Map([
   [require('../routes/admin-receipts'), '/receipts'],
   [require('../routes/admin-flash-sales'), '/flash-sales'],
   [require('../routes/admin-vouchers'), '/vouchers'],
+  [require('../routes/admin-wishlist'), '/wishlist'],
 ]);
 
 const app = express();
@@ -205,6 +206,7 @@ const EXPECTED = {
   'PUT /vouchers/:id': 'voucher:write',
   'PATCH /vouchers/:id/status': 'voucher:manage',
   'DELETE /vouchers/:id': 'voucher:manage',
+  'GET /wishlist/': 'product:read',
 };
 
 test('cổng chung của router admin: verifyFirebaseToken rồi requireBackOffice, trước mọi route', () => {

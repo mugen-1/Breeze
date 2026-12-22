@@ -20,13 +20,13 @@ const NAV = [...html.matchAll(/<button type="button" class="adm-nav-item[^"]*" d
 eq('mục menu trái mang data-perm theo bảng quyền', NAV, [
   ['dashboard', 'dashboard:read'], ['products', 'product:read'], ['statistics', 'dashboard:read'], ['orders', 'order:read'], ['blacklist', 'user:read'],
   ['vouchers', 'voucher:read'], ['flashsales', 'flash:read'], ['users', 'user:read'], ['feedback', 'support:reply'], ['reviews', 'review:moderate'],
-  ['suppliers', 'supplier:read'], ['receipts', 'receipt:read'], ['auditlog', 'audit:read_admin|audit:read_customer']]);
+  ['wishlist', 'product:read'], ['suppliers', 'supplier:read'], ['receipts', 'receipt:read'], ['auditlog', 'audit:read_admin|audit:read_customer']]);
 check('nút Thêm sản phẩm cần product:write', /id="btn-add-prod" data-perm="product:write"/.test(html));
 const htmlPerms = [...html.matchAll(/data-perm="([^"]+)"/g)].map(m => m[1]);
 const jsPerms = [...js.matchAll(/(?:permAttrs|can)\('([^']+)'\)/g)].map(m => m[1]);
 check('nút Thêm nhà cung cấp cần supplier:write', /id="sup-add" data-perm="supplier:write"/.test(html));
 check('nút Lập phiếu nhập cần receipt:create', /id="rcp-add" data-perm="receipt:create"/.test(html));
-check('mọi data-perm trong admin.html là permission có thật ở server', htmlPerms.length === 18 && htmlPerms.every(p => p.split('|').every(x => PERMISSIONS.includes(x))), htmlPerms.join(','));
+check('mọi data-perm trong admin.html là permission có thật ở server', htmlPerms.length === 19 && htmlPerms.every(p => p.split('|').every(x => PERMISSIONS.includes(x))), htmlPerms.join(','));
 check('mọi permAttrs()/can() trong admin.js là permission có thật', jsPerms.length > 10 && jsPerms.every(p => PERMISSIONS.includes(p)),
   jsPerms.filter(p => !PERMISSIONS.includes(p)).join(','));
 check('user card không có nhãn Nhân viên: ngay sau tên là mũi tên mở menu',

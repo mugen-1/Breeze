@@ -7,6 +7,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 const { EventEmitter } = require('node:events');
 const notify = require('./helpers/fake-notifications');
 const { hub } = require('../lib/notification-events');
@@ -42,6 +43,7 @@ class Request {
   async query(query) {
     const q = query.replace(/\s+/g, ' ').trim();
     const p = this.params;
+    const available = availability.handle(q, p); if (available) return available;
     queries.push({ q, p, tx: this.tx });
     assert.ok(this.tx, 'cancel SQL must use one transaction');
     if (q.startsWith('SELECT id, user_id, status FROM dbo.orders')) {
@@ -182,6 +184,26 @@ for (const stage of ['product-6', 'movement', 'status']) {
     assert.equal(db.order.status, 'pending');
     assert.equal(db.movements.length, 0);
     assert.deepEqual(events, ['begin', 'rollback']);
+  });
+}
+for (const [who, path, body, method] of [
+  ['customer', '/api/orders/7/cancel', { reason: 'wrong_item' }, 'POST'],
+  ['admin', '/api/admin/orders/7/status', { status: 'cancelled' }, 'PUT'],
+]) {
+  test(who + ' cancel: back-in-stock notification failure rolls back restored stock and order', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    if (who === 'admin') actor = { id: 9, role: 'admin' };
+    availability.flip(5, 50);
+    availability.fail = new Error('injected back-in-stock failure');
+    try {
+      assert.equal((await call(path, body, method)).status, 500);
+      assert.ok(availability.calls.includes('notify:50'));
+      assert.deepEqual([db.products.map(x => x.stock), db.variants.map(x => x.stock)], [[3, 10], [3, 10]]);
+      assert.deepEqual([db.order.status, db.movements.length, db.notifications.length, published], ['pending', 0, 0, []]);
+      assert.deepEqual(events, ['begin', 'rollback']);
+    } finally {
+      availability.reset();
+    }
   });
 }
 test('conditional status conflict rolls back restored stock', async () => {

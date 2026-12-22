@@ -86,7 +86,8 @@
             '<li>' +
                 '<div class="product-item reveal in' + (soldOut ? ' is-soldout' : '') + '"' +
                      ' data-id="' + p.id + '" data-stock="' + stockAttr + '" data-size-configured="' + !!p.size_configured + '"' +
-                     (!p.size_configured && p.variants && p.variants[0] ? ' data-variant-id="' + p.variants[0].id + '"' : '') + '>' +
+                     ' data-color-configured="' + !!p.color_configured + '"' +
+                     (!p.size_configured && !p.color_configured && p.variants && p.variants[0] ? ' data-variant-id="' + p.variants[0].id + '"' : '') + '>' +
                     '<div class="product-top">' +
                         '<a href="' + window.BreezeRoutes.product(p.id) + '" class="product-thumb">' +
                             '<img class="thumb-default" src="' + esc(imgDefault) + '" alt="' + nameEsc + '">' +
@@ -138,6 +139,7 @@
                 if (typeof window._injectAddToCartButtons === 'function') {
                     window._injectAddToCartButtons();
                 }
+                if (window.BreezeWishlist) window.BreezeWishlist.decorate(resultsEl);
             })
             .catch(function (err) {
                 if (refresh) {

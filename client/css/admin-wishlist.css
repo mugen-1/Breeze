@@ -1,0 +1,7 @@
+#view-wishlist .adm-table-wrap { border:none; }
+#view-wishlist table.adm-table td { padding-top:16px; padding-bottom:16px; border-bottom:none; }
+#view-wishlist .wish-table td.wish-name { color: var(--c-ink); overflow-wrap: anywhere; }
+#view-wishlist .wish-table td.wish-variant,
+#view-wishlist .wish-table td.wish-time { color: var(--c-muted); white-space: nowrap; }
+#view-wishlist .wish-retry { margin-left: 10px; }
+#wish-search-btn { height:34px; padding:0 18px; }

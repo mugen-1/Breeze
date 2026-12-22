@@ -1793,6 +1793,7 @@
             'acc.you': 'bạn',
             'acc.profile': 'Thông tin tài khoản',
             'acc.cart': 'Giỏ hàng',
+            'acc.favourites': 'Yêu thích',
             'acc.orders': 'Đơn hàng',
             'acc.signedOut': 'Đã đăng xuất',
             'acc.avatarAlt': 'Ảnh đại diện',
@@ -1809,6 +1810,7 @@
             'acc.you': 'there',
             'acc.profile': 'Account details',
             'acc.cart': 'Cart',
+            'acc.favourites': 'Favorites',
             'acc.orders': 'Orders',
             'acc.signedOut': 'Signed out',
             'acc.avatarAlt': 'Profile picture',
@@ -1828,6 +1830,7 @@
             'title.index': 'BREEZE - Thời trang',
             'title.cart': 'Giỏ Hàng - BREEZE',
             'title.orders': 'Đơn Hàng Của Tôi - BREEZE',
+            'title.favourites': 'Sản Phẩm Yêu Thích - BREEZE',
             'title.privacy': 'Chính sách bảo mật - BREEZE',
             'title.returns': 'Chính sách đổi trả - BREEZE',
             'title.shipping': 'Chính sách giao hàng - BREEZE',
@@ -1842,6 +1845,7 @@
             'title.index': 'BREEZE - Fashion',
             'title.cart': 'Shopping Cart - BREEZE',
             'title.orders': 'My Orders - BREEZE',
+            'title.favourites': 'My Favorites - BREEZE',
             'title.privacy': 'Privacy Policy - BREEZE',
             'title.returns': 'Return Policy - BREEZE',
             'title.shipping': 'Shipping Policy - BREEZE',
@@ -2683,7 +2687,11 @@
         "notif.ship.cancelled": "Việc giao đơn hàng #{code} đã bị huỷ",
         "notif.voucher.percent": "Mã giảm giá mới {code}: giảm {percent}%",
         "notif.voucher.percentMax": "Mã giảm giá mới {code}: giảm {percent}%, tối đa {amount}",
-        "notif.voucher.generic": "Cửa hàng vừa có mã giảm giá mới"
+        "notif.voucher.generic": "Cửa hàng vừa có mã giảm giá mới",
+        "notif.stock.back": "{item} đã có hàng trở lại",
+        "notif.stock.size": "size {size}",
+        "notif.stock.color": "màu {color}",
+        "notif.stock.generic": "Sản phẩm bạn yêu thích đã có hàng trở lại"
     },
     "en": {
         "notif.bell": "Notifications",
@@ -2718,7 +2726,11 @@
         "notif.ship.cancelled": "Delivery of order #{code} has been cancelled",
         "notif.voucher.percent": "New discount code {code}: {percent}% off",
         "notif.voucher.percentMax": "New discount code {code}: {percent}% off, up to {amount}",
-        "notif.voucher.generic": "A new discount code is available"
+        "notif.voucher.generic": "A new discount code is available",
+        "notif.stock.back": "{item} is back in stock",
+        "notif.stock.size": "size {size}",
+        "notif.stock.color": "color {color}",
+        "notif.stock.generic": "A product in your favorites is back in stock"
     }
 });
 
@@ -2773,6 +2785,107 @@ reg({
     "en": {
         "ordTarget.missing": "This order could not be found",
         "ordTarget.dismiss": "Dismiss message"
+    }
+});
+
+reg({
+    "vi": {
+        "wish.like": "Yêu thích",
+        "wish.liked": "Đã yêu thích",
+        "wish.pickBoth": "Chọn size và màu để thả tim",
+        "wish.pickSize": "Chọn size để thả tim",
+        "wish.pickColor": "Chọn màu để thả tim",
+        "wish.notifyBack": "Bạn sẽ nhận thông báo khi có hàng lại",
+        "wish.cardLike": "Yêu thích {name}",
+        "wish.cardUnlike": "Bỏ yêu thích {name}",
+        "wish.cardPick": "Chọn size hoặc màu của {name} để thả tim",
+        "wish.cardPickLiked": "Đã yêu thích {name}, chọn size hoặc màu để xem",
+        "wish.errBusy": "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút",
+        "wish.errGone": "Sản phẩm không tồn tại hoặc đã ngừng bán",
+        "wish.errSave": "Không lưu được yêu thích, vui lòng thử lại"
+    },
+    "en": {
+        "wish.like": "Add to favorites",
+        "wish.liked": "In favorites",
+        "wish.pickBoth": "Choose a size and color to add to favorites",
+        "wish.pickSize": "Choose a size to add to favorites",
+        "wish.pickColor": "Choose a color to add to favorites",
+        "wish.notifyBack": "You will be notified when it is back in stock",
+        "wish.cardLike": "Add {name} to favorites",
+        "wish.cardUnlike": "Remove {name} from favorites",
+        "wish.cardPick": "Choose a size or color of {name} to add it to favorites",
+        "wish.cardPickLiked": "{name} is in your favorites, choose a size or color to view it",
+        "wish.errBusy": "Too many actions, please try again in a few minutes",
+        "wish.errGone": "This product no longer exists or is no longer sold",
+        "wish.errSave": "Could not save your favorite, please try again"
+    }
+});
+
+reg({
+    "vi": {
+        "fav.heading": "Sản Phẩm Yêu Thích",
+        "fav.listAria": "Danh sách sản phẩm yêu thích",
+        "fav.loading": "Đang tải danh sách yêu thích…",
+        "fav.error": "Không tải được danh sách yêu thích.",
+        "fav.retry": "Thử lại",
+        "fav.empty": "Bạn chưa có sản phẩm yêu thích nào.",
+        "fav.continue": "Tiếp tục mua sắm",
+        "fav.guest": "Vui lòng đăng nhập để xem sản phẩm yêu thích.",
+        "fav.login": "Đăng nhập",
+        "fav.customerOnly": "Trang này chỉ dành cho tài khoản khách hàng.",
+        "fav.size": "Size {size}",
+        "fav.color": "Màu {color}",
+        "fav.inStock": "Còn hàng",
+        "fav.soldOut": "Hết hàng",
+        "fav.discontinued": "Ngừng bán"
+    },
+    "en": {
+        "fav.heading": "My Favorites",
+        "fav.listAria": "Favorite products",
+        "fav.loading": "Loading your favorites…",
+        "fav.error": "Could not load your favorites.",
+        "fav.retry": "Try again",
+        "fav.empty": "You have no favorite products yet.",
+        "fav.continue": "Continue shopping",
+        "fav.guest": "Please log in to see your favorite products.",
+        "fav.login": "Log in",
+        "fav.customerOnly": "This page is for customer accounts only.",
+        "fav.size": "Size {size}",
+        "fav.color": "Color {color}",
+        "fav.inStock": "In stock",
+        "fav.soldOut": "Out of stock",
+        "fav.discontinued": "Discontinued"
+    }
+});
+
+reg({
+    "vi": {
+        "admWish.title": "Yêu thích",
+        "admWish.searchLabel": "Tìm kiếm",
+        "admWish.search": "Tên sản phẩm...",
+        "admWish.searchBtn": "Tìm",
+        "admWish.noMatch": "Không tìm thấy sản phẩm phù hợp",
+        "admWish.thProduct": "Sản phẩm",
+        "admWish.thVariant": "Size/màu",
+        "admWish.thLikes": "Số khách thả tim",
+        "admWish.thFirst": "Thả tim sớm nhất",
+        "admWish.empty": "Chưa có sản phẩm hết hàng nào được khách thả tim",
+        "admWish.loadError": "Không tải được danh sách yêu thích.",
+        "admWish.retry": "Thử lại"
+    },
+    "en": {
+        "admWish.title": "Favorites",
+        "admWish.searchLabel": "Search",
+        "admWish.search": "Product name...",
+        "admWish.searchBtn": "Search",
+        "admWish.noMatch": "No matching products",
+        "admWish.thProduct": "Product",
+        "admWish.thVariant": "Size/color",
+        "admWish.thLikes": "Customers who liked",
+        "admWish.thFirst": "First liked",
+        "admWish.empty": "No out-of-stock products have been liked by customers yet",
+        "admWish.loadError": "Could not load favorites.",
+        "admWish.retry": "Retry"
     }
 });
 

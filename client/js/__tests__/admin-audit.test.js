@@ -376,13 +376,13 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
       active: () => { const a = navs.find(n => n.classList.contains('active')); return g('view-profile').style.display === 'block' ? 'profile' : a && a.getAttribute('data-nav'); },
       login: async () => { auth({ uid: 'u1' }); await wait(50); } };
   }
-  const OLD_TABS = ['dashboard', 'products', 'statistics', 'orders', 'blacklist', 'vouchers', 'flashsales', 'users', 'feedback', 'reviews', 'suppliers', 'receipts'];
+  const OLD_TABS = ['dashboard', 'products', 'statistics', 'orders', 'blacklist', 'vouchers', 'flashsales', 'users', 'feedback', 'reviews', 'wishlist', 'suppliers', 'receipts'];
   for (const [who, me] of [['admin', adminMe()], ['staff', staffMe()]]) {
     const a = setupAdmin(me); await a.login();
     eq(who + ': tab như trước + auditlog', a.visible(), OLD_TABS.concat('auditlog'));
     eq(who + ': mở trang vẫn vào Tổng quan (firstPermittedView không đổi)', a.active(), 'dashboard');
   }
-  const cases14 = [[['product:read', 'order:read'], 'products', ['products', 'orders']], [['user:read', 'audit:read_customer'], 'blacklist', ['blacklist', 'users', 'auditlog']],
+  const cases14 = [[['product:read', 'order:read'], 'products', ['products', 'orders', 'wishlist']], [['user:read', 'audit:read_customer'], 'blacklist', ['blacklist', 'users', 'auditlog']],
     [['audit:read_customer'], 'auditlog', ['auditlog']], [['audit:read_admin'], 'auditlog', ['auditlog']],
     [['audit:read_admn', 'audit_read_customer', 'audit:read_admin '], 'profile', []], [[], 'profile', []]];
   for (const [perms, first, vis] of cases14) {

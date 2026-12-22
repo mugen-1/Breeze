@@ -69,6 +69,11 @@
         var price = program ? p.flash_price : p.sale_price;
 
         item.setAttribute('data-id', String(p.id));
+        item.setAttribute('data-size-configured', String(!!p.size_configured));
+        item.setAttribute('data-color-configured', String(!!p.color_configured));
+        if (!p.size_configured && !p.color_configured && p.variants && p.variants[0]) {
+            item.setAttribute('data-variant-id', String(p.variants[0].id));
+        }
         thumb.setAttribute('href', href);
         nameEl.setAttribute('href', href);
         img.setAttribute('src', (p.images && p.images.length) ? p.images[0] : FALLBACK_IMG);
@@ -168,6 +173,7 @@
         clearCards();
         var program = isProgram(round);
         items.forEach(function (p) { list.appendChild(buildCard(p, program)); });
+        if (window.BreezeWishlist) window.BreezeWishlist.decorate(list);
         var many = items.length > PER_FRAME;
         prevBtn.hidden = !many;
         nextBtn.hidden = !many;
@@ -197,6 +203,7 @@
         var c = li.cloneNode(true);
         c.setAttribute('aria-hidden', 'true');
         c.setAttribute('inert', '');
+        c.querySelectorAll('.wish-heart').forEach(function (b) { b.setAttribute('tabindex', '-1'); });
         return c;
     }
     function startWrap(dir) {

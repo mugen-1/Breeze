@@ -77,6 +77,15 @@ function dangKy() {
         });
 }
 
+function loginProductTarget(params) {
+    const id = params.get('id');
+    if (id === null || !/^(0|[1-9]\d{0,9})$/.test(id) || Number(id) > 2147483647) return null;
+    const query = { id: Number(id) };
+    const variant = params.get('variant');
+    if (variant !== null && /^[1-9]\d{0,9}$/.test(variant) && Number(variant) <= 2147483647) query.variant = Number(variant);
+    return window.BreezeRoutes.to('product', query);
+}
+
 let loginPending = null;
 function dangNhap() {
     if (loginPending) return loginPending;
@@ -140,6 +149,16 @@ function dangNhap() {
                     return;
                 }
                 window.location.href = window.BreezeRoutes.to('checkout');
+                return;
+            }
+            const productTarget = me.role === 'customer' && window.BreezeRoutes.keyOf(redirect) === 'product'
+                ? loginProductTarget(new URLSearchParams(window.location.search)) : null;
+            if (productTarget) {
+                window.location.href = productTarget;
+                return;
+            }
+            if (me.role === 'customer' && window.BreezeRoutes.keyOf(redirect) === 'favourites') {
+                window.location.href = window.BreezeRoutes.to('favourites');
                 return;
             }
             window.location.href = window.BreezeRoutes.to(isAdmin ? 'admin' : 'index');

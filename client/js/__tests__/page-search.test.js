@@ -12,7 +12,7 @@ const CATALOG = [
     price: 900000, sale_price: null, stock: 2, images: [] },
 ];
 
-function setup(query) {
+function setup(query, catalog, extraWindow) {
   const doc = makeDoc();
   const log = [];
   // page-search.js đọc DOM NGAY LÚC PARSE -> phần tử phải có sẵn trước khi nạp.
@@ -26,13 +26,14 @@ function setup(query) {
       fetch: function (u) {
         log.push(['fetch', u]);
         return Promise.resolve({ ok: true, status: 200,
-          json: function () { return Promise.resolve(CATALOG); } });
+          json: function () { return Promise.resolve(catalog || CATALOG); } });
       },
     },
     window: {
       API_BASE: 'http://x', location: { search: query },
       __i18n: { current: 'vi', t: function (k, p) { return p ? k + JSON.stringify(p) : k; } },
       _injectAddToCartButtons: function () { log.push(['inject']); },
+      ...(extraWindow || {}),
     },
   });
   r.acts = log;
@@ -79,6 +80,26 @@ const g = (r, id) => r.doc.getElementById(id);
   await wait();
   eq('khong khop -> hien khoi no-result', g(r, 'no-result').style.display, 'block');
   eq('khong khop -> danh sach rong', g(r, 'results').innerHTML, '');
+
+  const VARIANTS = [
+    { id: 11, name_vi: 'Vi Da', name_en: 'Wallet', price: 1, stock: 1, images: [], size_configured: false, color_configured: false,
+      variants: [{ id: 110, size: null, color: null, available: true }] },
+    { id: 12, name_vi: 'Vi Mau', name_en: 'Color Wallet', price: 1, stock: 1, images: [], size_configured: false, color_configured: true,
+      variants: [{ id: 120, size: null, color: 'den', available: true }, { id: 121, size: null, color: 'trang', available: true }] },
+    { id: 13, name_vi: 'Vi Size', name_en: 'Size Wallet', price: 1, stock: 1, images: [], size_configured: true, color_configured: false,
+      variants: [{ id: 130, size: 'S', color: null, available: true }] },
+  ];
+  const decorated = [];
+  r = setup('?q=vi', VARIANTS, { BreezeWishlist: { decorate: function (root) { decorated.push(root); } } });
+  await wait();
+  html = g(r, 'results').innerHTML;
+  const cardOf = (id) => (html.match(new RegExp('<div class="product-item[^>]*data-id="' + id + '"[^>]*>')) || [''])[0];
+  check('chi co mau -> co data-color-configured="true"', /data-color-configured="true"/.test(cardOf(12)));
+  check('chi co mau -> khong gan data-variant-id cua mau dau', !/data-variant-id/.test(cardOf(12)));
+  check('khong size khong mau -> gan data-variant-id', /data-size-configured="false"/.test(cardOf(11)) &&
+    /data-color-configured="false"/.test(cardOf(11)) && /data-variant-id="110"/.test(cardOf(11)));
+  check('co size -> khong gan data-variant-id', /data-size-configured="true"/.test(cardOf(13)) && !/data-variant-id/.test(cardOf(13)));
+  eq('dung xong ket qua -> gan tim cho danh sach', decorated, [g(r, 'results')]);
 
   // Toàn bộ nằm trong IIFE, không được rò ra global
   ['lang', 'norm', 'cardHTML', 'productName'].forEach(function (k) {

@@ -6,6 +6,7 @@ const { canTransition, canCustomerCancel } = require('./order-state');
 const { recordInventoryMovement } = require('./inventory-movement');
 const { commitHook } = require('./commit-hook');
 const { enqueueStatsDay } = require('./stats-snapshot');
+const { captureAvailability, notifyBackInStock } = require('./back-in-stock');
 
 class CancelError extends Error {
   constructor(status, code, message) {
@@ -25,6 +26,8 @@ async function restoreOrderStock(tx, { orderId, type, actorUserId = null }) {
     .query('SELECT product_id, variant_id, quantity FROM dbo.order_items WHERE order_id = @id ORDER BY product_id, variant_id ASC;');
   const items = itemsResult.recordset.sort((a, b) => a.product_id - b.product_id || a.variant_id - b.variant_id);
   if (!items.length) throw new CancelError(500, 'INVENTORY_INTEGRITY', 'Đơn hàng không có sản phẩm để hoàn kho');
+  const productIds = items.map(item => item.product_id);
+  const available = await captureAvailability(tx, productIds);
 
   // UPDATE acquires an exclusive row lock. Same product order as checkout;
   // inactive products are intentionally eligible for stock restoration.
@@ -57,6 +60,7 @@ async function restoreOrderStock(tx, { orderId, type, actorUserId = null }) {
       before: variant.recordset[0].stock_before, after: variant.recordset[0].stock_after,
       actorUserId });
   }
+  await notifyBackInStock(tx, productIds, available);
   // Danh sách đã cộng lại kho (audit log ORDER_STATUS_CHANGE / ORDER_DELETE dùng, không truy vấn thêm).
   return items.map(item => ({ product_id: item.product_id, variant_id: item.variant_id, quantity: item.quantity }));
 }

@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="css/admin-receipts.css">
     <link rel="stylesheet" href="css/admin-flash-sales.css">
     <link rel="stylesheet" href="css/admin-vouchers.css">
+    <link rel="stylesheet" href="css/admin-wishlist.css">
     <link rel="stylesheet" href="css/order-payment.css">
     <link rel="stylesheet" href="css/admin-notifications.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -108,6 +109,9 @@
                 </button>
                 <button type="button" class="adm-nav-item" data-nav="reviews" data-perm="review:moderate" aria-controls="view-reviews">
                     <i class="fa fa-star-o" aria-hidden="true"></i> <span data-i18n="adm.reviews">Đánh giá</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="wishlist" data-perm="product:read" aria-controls="view-wishlist">
+                    <i class="fa fa-heart-o" aria-hidden="true"></i> <span data-i18n="admWish.title">Yêu thích</span>
                 </button>
             </div>
             <div class="adm-nav-group" role="group" aria-labelledby="adm-nav-g-admin">
@@ -611,6 +615,30 @@
                 <button type="button" id="admin-review-prev" data-i18n="adm.pgPrev">Trước</button>
                 <span id="admin-review-page"></span>
                 <button type="button" id="admin-review-next" data-i18n="adm.pgNext">Sau</button>
+            </div>
+        </section>
+
+        <section id="view-wishlist" style="display:none;" aria-labelledby="wish-title">
+            <h1 class="adm-page-title" tabindex="-1" id="wish-title" data-i18n="admWish.title">Yêu thích</h1>
+            <div class="sup-head">
+                <form class="adm-toolbar sup-filters" id="wish-search-form" role="search" novalidate>
+                    <div class="sup-filter">
+                        <label for="wish-q" data-i18n="admWish.searchLabel">Tìm kiếm</label>
+                        <input type="text" id="wish-q" maxlength="100" autocomplete="off" placeholder="Tên sản phẩm..." data-i18n-ph="admWish.search">
+                    </div>
+                    <button type="submit" class="adm-btn small" id="wish-search-btn" data-i18n="admWish.searchBtn">Tìm</button>
+                </form>
+            </div>
+            <div class="adm-table-wrap" tabindex="0" role="region" aria-labelledby="wish-title">
+                <table class="adm-table wish-table">
+                    <thead><tr>
+                        <th scope="col" data-i18n="admWish.thProduct">Sản phẩm</th><th scope="col" data-i18n="admWish.thVariant">Size/màu</th>
+                        <th scope="col" class="num" data-i18n="admWish.thLikes">Số khách thả tim</th><th scope="col" data-i18n="admWish.thFirst">Thả tim sớm nhất</th>
+                    </tr></thead>
+                    <tbody id="wish-body">
+                        <tr><td colspan="4" class="adm-loading" data-i18n="com.loading">Đang tải…</td></tr>
+                    </tbody>
+                </table>
             </div>
         </section>
 
@@ -1508,6 +1536,7 @@
     <script src="js/admin-receipts.js"></script>
     <script src="js/admin-flash-sales.js"></script>
     <script src="js/admin-vouchers.js"></script>
+    <script src="js/admin-wishlist.js"></script>
     <script src="js/account-details.js"></script>
     <script src="js/admin.js"></script>
     <script src="js/change-password.js"></script>

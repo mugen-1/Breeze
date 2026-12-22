@@ -8,6 +8,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 const { EventEmitter } = require('node:events');
 const notify = require('./helpers/fake-notifications');
 const shipping = require('./helpers/shipping');
@@ -33,6 +34,7 @@ class Request {
 }
 function handle(q, p, d, inTx) {
   if (!d) throw new Error('SQL sau rollback');
+  const available = availability.handle(q, p); if (available) return available;
   const notified = notify.handle(q, p, { rows: d.notifications });
   if (notified) return notified;
   const vouchers = voucherRows(q, p);

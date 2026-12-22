@@ -18,7 +18,7 @@ const P = {
 };
 const RELATED = [{ id: 9, name_vi: 'Quan', name_en: 'Pants', price: 100000, sale_price: null, images: ['q.png'] }];
 
-function setup(url, product, related) {
+function setup(url, product, related, extraWindow) {
   const doc = makeDoc();
   // Code đọc các phần tử này ngay lúc parse, không kiểm tra null.
   ['pd-root', 'pd-category', 'pd-name', 'pd-price', 'pd-desc', 'pd-detail',
@@ -58,6 +58,7 @@ function setup(url, product, related) {
                      en: { page: { 'sanpham-ao': 'Shirt', 'sanpham-giay': 'Shoes & Sandals', handbags: 'Handbags' },
                            cart: { add: 'Add to cart' } } } },
       _injectAddToCartButtons: function () { log.push(['inject']); },
+      ...(extraWindow || {}),
     },
   });
   r.addBtn = addBtn; r.acts = log;
@@ -195,7 +196,9 @@ const g = (r, id) => r.doc.getElementById(id);
   eq('danh muc giay -> dung 12 size nam tu API',
      Array.from(g(cg, 'pd-sizes').innerHTML.matchAll(/data-size="([^"]+)"/g), m => m[1]), shoes);
   check('size giay khong co EU prefix', !/EU/.test(g(cg, 'pd-sizes').innerHTML));
-  check('size het hang disabled khong duong cheo', /data-size="39"[^>]* disabled/.test(g(cg, 'pd-sizes').innerHTML));
+  check('size het hang chon duoc, mo nhat va khong duong cheo', /class="pd-size unavailable" data-size="39"/.test(g(cg, 'pd-sizes').innerHTML) &&
+    !/data-size="39"[^>]* disabled/.test(g(cg, 'pd-sizes').innerHTML));
+  check('size het hang co nhan Het hang cho trinh doc man hinh', /data-size="39"[^>]*aria-label="39 — T:sr\.soldOut"/.test(g(cg, 'pd-sizes').innerHTML));
   check('khong tu chon size', !/class="pd-size selected/.test(g(cg, 'pd-sizes').innerHTML));
   eq('giay -> van hien phan chon size', cg.doc._qs['.pd-size-head'].style.display, '');
   eq('giay -> an nut bang size', g(cg, 'sg-open').style.display, 'none');
@@ -257,7 +260,8 @@ const g = (r, id) => r.doc.getElementById(id);
   g(cc,'pd-colors').fire('click',{target:white});
   eq('doi mau -> bo size da chon', g(cc,'pd-root').getAttribute('data-variant-id'), null);
   eq('mau chua co anh -> gallery fallback product', g(cc,'pd-main-img').src, 'a.png');
-  check('mau het hang -> size disabled', /data-variant-id="72"[^>]* disabled/.test(g(cc,'pd-sizes').innerHTML));
+  check('mau het hang -> size van chon duoc, danh dau het hang', /class="pd-size unavailable"[^>]*data-variant-id="72"/.test(g(cc,'pd-sizes').innerHTML) &&
+    !/data-variant-id="72"[^>]* disabled/.test(g(cc,'pd-sizes').innerHTML));
   eq('mau het hang -> nut mua disabled', cc.addBtn.disabled, true);
 
   const brokenSwatch = setup('?id=5', colored); await wait();
@@ -297,6 +301,141 @@ const g = (r, id) => r.doc.getElementById(id);
   r.doc.fire('keydown', { key: 'Escape' });
   check('nhan Escape -> dong overlay', !g(r, 'sg-overlay').classList.contains('open'));
   eq('dong overlay -> tra lai cuon trang', r.sandbox.document.body.style.overflow, '');
+
+  function fakeWishlist(o) {
+    o = o || {};
+    const api = {
+      liked: new Set(o.liked || []), busy: new Set(), available: o.available !== false, calls: [],
+      has(v) { return api.liked.has(v); },
+      isBusy(v) { return api.busy.has(v); },
+      isAvailable() { return api.available; },
+      load() { api.calls.push('load'); },
+      decorate(root) { api.calls.push(['decorate', root && root.id]); return true; },
+      toggle(x) { api.calls.push(['toggle', x.productId, x.variantId]); return Promise.resolve(true); },
+    };
+    return api;
+  }
+  const pick = (r, box, attr, value) => {
+    const b = El('button'); b.setAttribute(attr, value); b._closest = { ['.' + (box === 'pd-sizes' ? 'pd-size' : 'pd-color')]: b };
+    g(r, box).fire('click', { target: b });
+  };
+  const wishState = (r) => [g(r, 'pd-wish-row').hidden, g(r, 'pd-wish').disabled, g(r, 'pd-wish-hint').hidden ? '' : g(r, 'pd-wish-hint').textContent];
+
+  {
+    const wl = fakeWishlist();
+    const w = setup('?id=5', P, RELATED, { BreezeWishlist: wl });
+    await wait();
+    eq('tai xong san pham -> goi load danh sach yeu thich 1 lan', wl.calls.filter((c) => c === 'load').length, 1);
+    eq('co size, chua chon -> khoa tim + goi y chon size', wishState(w), [false, true, 'T:wish.pickSize']);
+    eq('chua chon -> chu Yeu thich', g(w, 'pd-wish-text').textContent, 'T:wish.like');
+    g(w, 'pd-wish').fire('click');
+    eq('tim dang khoa -> khong toggle', wl.calls.some((c) => c[0] === 'toggle'), false);
+    pick(w, 'pd-sizes', 'data-variant-id', '51');
+    eq('chon size -> mo khoa tim, het goi y', wishState(w), [false, false, '']);
+    eq('chon size -> aria-pressed false', g(w, 'pd-wish').getAttribute('aria-pressed'), 'false');
+    g(w, 'pd-wish').fire('click');
+    eq('bam tim -> toggle dung san pham va bien the', wl.calls.filter((c) => c[0] === 'toggle'), [['toggle', 5, 51]]);
+    wl.liked.add(51);
+    w.doc.fire('wishlistchange');
+    eq('wishlistchange -> tim day', [g(w, 'pd-wish').getAttribute('aria-pressed'), g(w, 'pd-wish-text').textContent], ['true', 'T:wish.liked']);
+    check('da thich -> class is-liked', g(w, 'pd-wish').classList.contains('is-liked'));
+    eq('da thich, con hang -> khong co dong bao hang', wishState(w)[2], '');
+    pick(w, 'pd-sizes', 'data-variant-id', '52');
+    eq('doi size -> tim theo bien the moi', g(w, 'pd-wish').getAttribute('aria-pressed'), 'false');
+    await wait();
+    check('san pham lien quan -> gan tim cho danh sach', wl.calls.some((c) => c[0] === 'decorate' && c[1] === 'pd-related-list'));
+    wl.available = false;
+    w.doc.fire('wishlistchange');
+    eq('admin/staff -> an nut tim tren trang chi tiet', g(w, 'pd-wish-row').hidden, true);
+  }
+  {
+    const wl = fakeWishlist();
+    const w = setup('?id=5', colored, [], { BreezeWishlist: wl }); await wait();
+    eq('size + mau chua chon -> goi y chon ca hai', wishState(w), [false, true, 'T:wish.pickBoth']);
+    pick(w, 'pd-colors', 'data-color-key', 'den');
+    eq('chon mau -> con goi y chon size', wishState(w), [false, true, 'T:wish.pickSize']);
+    pick(w, 'pd-sizes', 'data-variant-id', '71');
+    eq('chon ca mau va size -> mo khoa', wishState(w), [false, false, '']);
+    pick(w, 'pd-colors', 'data-color-key', 'trang');
+    eq('doi mau -> khoa lai', wishState(w), [false, true, 'T:wish.pickSize']);
+  }
+  {
+    const w = setup('?id=5', colorOnly, [], { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('chi co mau -> goi y chon mau', wishState(w), [false, true, 'T:wish.pickColor']);
+    pick(w, 'pd-colors', 'data-color-key', 'den');
+    eq('chi co mau, chon mau -> mo khoa', wishState(w), [false, false, '']);
+  }
+  {
+    const w = setup('?id=5', { ...P, category_slug: 'handbags', size_configured: false,
+      variants: [{ id: 5, size: null, available: true }] }, [], { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('khong size khong mau -> mo khoa ngay', wishState(w), [false, false, '']);
+  }
+  {
+    const wl = fakeWishlist({ liked: [100] });
+    const apiCalls = [];
+    const auth = { ready: true, isLoggedIn: () => true, getUser: () => ({ uid: 'u1' }),
+      apiFetch: (u) => { apiCalls.push(u); return Promise.reject(new Error('khong duoc goi')); } };
+    const shoesP = { ...P, category_slug: 'sanpham-giay',
+      variants: shoes.map((size, i) => ({ id: 100 + i, size, available: i !== 0 })) };
+    const w = setup('?id=5', shoesP, [], { BreezeWishlist: wl, AuthHelper: auth }); await wait();
+    pick(w, 'pd-sizes', 'data-variant-id', '100');
+    eq('chon size het hang -> chon duoc', [g(w, 'pd-root').getAttribute('data-variant-id'), g(w, 'pd-root').getAttribute('data-size')], ['100', '39']);
+    eq('size het hang -> trang thai Het hang', g(w, 'pd-selection-status').textContent, 'T:sr.soldOut');
+    eq('size het hang -> khoa them gio', [w.addBtn.disabled, w.addBtn.textContent], [true, 'T:sr.soldOut']);
+    eq('size het hang -> khoa mua ngay', g(w, 'pd-buy-now').disabled, true);
+    eq('size het hang -> data-stock 0 de cart.js chan them gio', g(w, 'pd-root').getAttribute('data-stock'), '0');
+    g(w, 'pd-buy-now').fire('click');
+    await wait();
+    eq('size het hang -> mua ngay khong goi gio hang', apiCalls.filter((u) => /\/api\/cart/.test(u)), []);
+    eq('size het hang da thich -> bao se co thong bao khi co hang', wishState(w), [false, false, 'T:wish.notifyBack']);
+    eq('size het hang da thich -> tim day', g(w, 'pd-wish').getAttribute('aria-pressed'), 'true');
+    wl.liked.delete(100);
+    w.doc.fire('wishlistchange');
+    eq('size het hang chua thich -> khong co dong bao hang', wishState(w)[2], '');
+    pick(w, 'pd-sizes', 'data-variant-id', '101');
+    eq('doi sang size con hang -> mo lai them gio', w.addBtn.disabled, false);
+    g(w, 'pd-buy-now').fire('click');
+    await wait();
+    check('doi chung: size con hang -> mua ngay co goi gio hang', apiCalls.some((u) => /\/api\/cart/.test(u)));
+  }
+  {
+    const w = setup('?id=5&variant=52', P, [], { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('?variant hop le -> chon san size', [g(w, 'pd-root').getAttribute('data-variant-id'), g(w, 'pd-root').getAttribute('data-size')], ['52', 'L']);
+    eq('?variant hop le -> nut tim mo khoa', wishState(w)[1], false);
+    const wc = setup('?id=5&variant=72', colored, [], { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('?variant het hang co mau -> chon san mau va size', [g(wc, 'pd-root').getAttribute('data-color'),
+      g(wc, 'pd-root').getAttribute('data-variant-id')], ['Trắng <script>', '72']);
+    eq('?variant het hang -> van khoa them gio', wc.addBtn.disabled, true);
+    eq('?variant het hang -> chon size van khoa mua', g(wc, 'pd-selection-status').textContent, 'T:sr.soldOut');
+    const wo = setup('?id=5&variant=73', colorOnly, [], { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('?variant chi co mau -> chon san mau', g(wo, 'pd-root').getAttribute('data-variant-id'), '73');
+    for (const bad of ['abc', '0', '-52', '52.0', '5e1', '999', '2147483648', '052', '']) {
+      const wb = setup('?id=5&variant=' + bad, P, [], { BreezeWishlist: fakeWishlist() }); await wait();
+      eq('?variant=' + bad + ' khong hop le -> nhu cu, khong chon size', g(wb, 'pd-root').getAttribute('data-variant-id'), null);
+    }
+    const wn = setup('?id=5&variant=71', P, [], { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('?variant cua san pham khac -> bo qua', g(wn, 'pd-root').getAttribute('data-variant-id'), null);
+    const wi = setup('?id=5&variant=99', { ...P, variants: [{ id: 99, size: 'XL', is_active: false, available: true }] }, [],
+      { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('?variant ngung ban -> bo qua', g(wi, 'pd-root').getAttribute('data-variant-id'), null);
+  }
+  {
+    const w = setup('?id=99', 404, [], { BreezeWishlist: fakeWishlist() }); await wait();
+    eq('san pham 404 -> an nut tim', g(w, 'pd-wish-row').hidden, true);
+    const plain = setup('?id=5', P, []); await wait();
+    eq('khong co BreezeWishlist -> an nut tim, khong loi', g(plain, 'pd-wish-row').hidden, true);
+  }
+  {
+    check('markup nut tim la button type=button, aria-pressed, icon fa-heart-o',
+      /<button type="button" class="pd-wish" id="pd-wish" aria-pressed="false"[^>]*><i class="fa fa-heart-o" aria-hidden="true"><\/i>/.test(productView));
+    check('nut tim nam ngay sau nhom nut mua', /<\/div>\s*<div class="pd-wish-row" id="pd-wish-row" hidden>/.test(productView) &&
+      productView.indexOf('id="pd-buy-now"') < productView.indexOf('id="pd-wish"') &&
+      productView.indexOf('id="pd-wish"') < productView.indexOf('id="pd-review-open"'));
+    check('nut tim lien ket goi y bang aria-describedby', /id="pd-wish"[^>]*aria-describedby="pd-wish-hint"/.test(productView));
+    check('css nut tim co focus-visible va vung bam du lon', /\.pd-wish:focus-visible/.test(sizeCss) && /\.pd-wish \{[^}]*min-height: 52px/.test(sizeCss));
+    check('css size het hang van mo nhat', /\.pd-size\.unavailable \{[^}]*opacity: \.42/.test(sizeCss));
+    check('css nut tim ton trong reduced motion', /prefers-reduced-motion: reduce\) \{\s*\.pd-wish \{ transition: none; \}/.test(sizeCss));
+  }
 
   ['pName', 'currentLang', 'renderProduct', 'loadRelated'].forEach(function (k) {
     eq('IIFE khong ro global: ' + k, typeof r.sandbox[k], 'undefined');

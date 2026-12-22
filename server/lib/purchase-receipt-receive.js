@@ -17,6 +17,7 @@ const { sql } = require('../db');
 const { recordInventoryMovement } = require('./inventory-movement');
 const { SIZE_CONFIGURED_SQL, COLOR_CONFIGURED_SQL } = require('./size-variants');
 const { ReceiptError, checkItems } = require('./purchase-receipt');
+const { captureAvailability, notifyBackInStock } = require('./back-in-stock');
 
 const MAX_INT = 2147483647;
 
@@ -64,6 +65,8 @@ async function receiveReceipt(tx, { receiptId, actorUserId }) {
     throw new ReceiptError(409, 'RECEIPT_STOCK_OVERFLOW', 'Tồn kho sau khi nhập vượt giới hạn cho phép', { items: overflow });
   }
 
+  const productIds = [...perProduct.keys()];
+  const available = await captureAvailability(tx, productIds);
   for (const [pid, qty] of [...perProduct].sort((a, b) => a[0] - b[0])) {
     const r = await new sql.Request(tx).input('pid', sql.Int, pid).input('qty', sql.Int, qty)
       .query(`UPDATE dbo.products SET stock = stock + @qty, updated_at = SYSUTCDATETIME()
@@ -83,6 +86,7 @@ async function receiveReceipt(tx, { receiptId, actorUserId }) {
       delta: it.quantity, before: stock_before, after: stock_after, reason: null, actorUserId });
     changes.push({ product_id: it.product_id, variant_id: it.variant_id, quantity: it.quantity, stock_before, stock_after });
   }
+  await notifyBackInStock(tx, productIds, available);
   return changes;
 }
 

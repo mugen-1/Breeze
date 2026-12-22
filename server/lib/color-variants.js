@@ -6,6 +6,7 @@ const path = require('node:path');
 const { sizeProfile, SIZE_CONFIGURED_SQL, COLOR_CONFIGURED_SQL } = require('./size-variants');
 const { recordInventoryMovement, LAST_ALLOCATION_SQL } = require('./inventory-movement');
 const { commitHook } = require('./commit-hook');
+const { captureAvailability, notifyBackInStock } = require('./back-in-stock');
 
 class ColorError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -95,6 +96,7 @@ async function changeColors(pool, productId, actorUserId, action, payload = {}, 
     const variants = (await new sql.Request(tx).input('pid', sql.Int, productId).query(`
       SELECT id, size, color, stock, is_active, is_base FROM dbo.product_variants WITH (UPDLOCK, HOLDLOCK)
       WHERE product_id = @pid ORDER BY id;`)).recordset;
+    const available = await captureAvailability(tx, [productId]);
     const before = hook ? structuredClone({ product, colors, variants }) : null;
     const base = variants.find(v => v.is_base);
     if (!base) reject(409, 'INVENTORY_INTEGRITY', 'Thiếu biến thể BASE');
@@ -257,6 +259,7 @@ async function changeColors(pool, productId, actorUserId, action, payload = {}, 
         }
       }
     } else reject(400, 'INVALID_ACTION', 'Thao tác không hợp lệ');
+    if (wrote) await notifyBackInStock(tx, [productId], available);
     if (hook && wrote) {
       const result = await readColors({ request: () => new sql.Request(tx) }, productId);
       await hook(tx, result, { before });

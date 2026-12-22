@@ -19,7 +19,7 @@ const EXPECTED = [
   ['adm.navGroupProducts', 'Quản lý sản phẩm', 'Product management', ['products', 'statistics']],
   ['adm.navGroupOrders', 'Quản lý đơn hàng', 'Order management', ['orders', 'blacklist']],
   ['adm.navGroupDiscounts', 'Giảm giá', 'Discounts', ['vouchers', 'flashsales']],
-  ['adm.navGroupUsers', 'Người dùng', 'Users', ['users', 'feedback', 'reviews']],
+  ['adm.navGroupUsers', 'Người dùng', 'Users', ['users', 'feedback', 'reviews', 'wishlist']],
   ['adm.navGroupAdmin', 'Admin', 'Admin', ['suppliers', 'receipts', 'auditlog']]];
 
 eq('menu trái: 5 nhóm đúng thứ tự, đúng tiêu đề và đúng mục', GROUPS.map(g => [g.key, g.text, g.items]), EXPECTED.map(([k, vi, , items]) => [k, vi, items]));
@@ -28,8 +28,8 @@ check('mỗi nhóm role=group, aria-labelledby trỏ đúng id tiêu đề, id k
   && GROUPS.every(g => html.split('id="' + g.id + '"').length === 2));
 check('Tổng quan đứng đầu menu, ngoài mọi nhóm, chữ Tổng quan',
   /<nav class="adm-nav"[^>]*>\s*<button type="button" class="adm-nav-item active" data-nav="dashboard" data-perm="dashboard:read" aria-current="page">\s*<i class="fa fa-tachometer" aria-hidden="true"><\/i> <span data-i18n="adm.dashboard">Tổng quan<\/span>\s*<\/button>\s*<div class="adm-nav-group"/.test(navBlock));
-eq('đủ 13 mục, mỗi mục một lần', navKeys(navBlock).slice().sort(),
-  ['auditlog', 'blacklist', 'dashboard', 'feedback', 'flashsales', 'orders', 'products', 'receipts', 'reviews', 'statistics', 'suppliers', 'users', 'vouchers']);
+eq('đủ 14 mục, mỗi mục một lần', navKeys(navBlock).slice().sort(),
+  ['auditlog', 'blacklist', 'dashboard', 'feedback', 'flashsales', 'orders', 'products', 'receipts', 'reviews', 'statistics', 'suppliers', 'users', 'vouchers', 'wishlist']);
 check('không còn chữ Dashboard hiển thị trong admin.html', !/>Dashboard</.test(html));
 
 const i18n = load('i18n.js').win.__i18n;
@@ -80,7 +80,7 @@ function setup(me) {
     eq(who + ': hiện đủ 5 nhóm, mở vào Tổng quan', [t.shownGroups(), t.active()], [ALL, 'dashboard']);
   }
   const CASES = [
-    [['product:read'], ['adm.navGroupProducts'], 'products'],
+    [['product:read'], ['adm.navGroupProducts', 'adm.navGroupUsers'], 'products'],
     [['voucher:read', 'flash:read'], ['adm.navGroupDiscounts'], 'vouchers'],
     [['flash:read'], ['adm.navGroupDiscounts'], 'flashsales'],
     [['audit:read_customer'], ['adm.navGroupAdmin'], 'auditlog'],

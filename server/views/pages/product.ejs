@@ -54,6 +54,10 @@
                         <button type="button" class="pd-add" data-action="add-to-cart" disabled>Thêm vào giỏ</button>
                         <button type="button" class="pd-buy-now" id="pd-buy-now" data-i18n="pd.buyNow" disabled>Mua ngay</button>
                     </div>
+                    <div class="pd-wish-row" id="pd-wish-row" hidden>
+                        <button type="button" class="pd-wish" id="pd-wish" aria-pressed="false" aria-describedby="pd-wish-hint" disabled><i class="fa fa-heart-o" aria-hidden="true"></i><span id="pd-wish-text">Yêu thích</span></button>
+                        <p class="pd-wish-hint" id="pd-wish-hint" hidden></p>
+                    </div>
                     <button type="button" class="pd-review" id="pd-review-open" aria-haspopup="dialog" aria-controls="pd-review-dialog" data-i18n="pd.reviewProduct" disabled>Đánh giá sản phẩm</button>
                     <p class="pd-review-hint" id="pd-review-access" role="status" hidden></p>
                     <a id="pd-review-login" data-i18n="com.signin" hidden>Đăng nhập</a>

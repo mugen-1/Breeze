@@ -6,6 +6,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 
 let db, log;
 const rs = (recordset = [], affected) => ({ recordset, recordsets: [recordset], rowsAffected: [affected === undefined ? recordset.length : affected] });
@@ -15,6 +16,7 @@ class Request {
   async query(raw) {
     const q = raw.replace(/\s+/g, ' ').trim(), p = this.p;
     assert.ok(this.tx, 'mọi câu phải chạy trên tx của caller');
+    const available = availability.handle(q, p); if (available) return available;
     if (q.startsWith('SELECT i.id, i.product_id, i.variant_id, i.quantity FROM dbo.purchase_receipt_items i WHERE i.receipt_id = @id ORDER BY i.id;')) {
       log.push('items');
       return rs(db.items.filter(i => i.receipt_id === p.id).map(i => ({ ...i })));

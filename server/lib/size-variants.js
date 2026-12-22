@@ -53,6 +53,7 @@ async function readSizes(pool, productId) {
 // opts.onCommitting (lib/commit-hook.js): chỉ gọi khi có ghi; result = readSizes đọc QUA tx trước commit
 // (đọc qua pool lúc tx còn giữ khoá sẽ bị chặn), deepEqual kết quả đường không hook. ctx.before = { product, variants }.
 async function changeSizes(pool, productId, actorUserId, action, payload = {}, opts = {}) {
+  const { captureAvailability, notifyBackInStock } = require('./back-in-stock');
   const hook = commitHook(opts);
   const tx = new sql.Transaction(pool);
   let wrote = false;
@@ -66,6 +67,7 @@ async function changeSizes(pool, productId, actorUserId, action, payload = {}, o
     const variants = (await new sql.Request(tx).input('pid', sql.Int, productId).query(`
       SELECT id, size, color, stock, is_active, is_base FROM dbo.product_variants WITH (UPDLOCK, HOLDLOCK)
       WHERE product_id = @pid ORDER BY id;`)).recordset;
+    const available = await captureAvailability(tx, [productId]);
     const before = hook ? structuredClone({ product, variants }) : null;
     const base = variants.find(v => v.is_base);
     if (!base) reject('INVENTORY_INTEGRITY', 'Thiếu biến thể BASE', 409);
@@ -136,6 +138,7 @@ async function changeSizes(pool, productId, actorUserId, action, payload = {}, o
         wrote = true;
       }
     } else reject('INVALID_ACTION', 'Thao tác không hợp lệ');
+    if (wrote) await notifyBackInStock(tx, [productId], available);
     if (hook && wrote) {
       const result = await readSizes({ request: () => new sql.Request(tx) }, productId);
       await hook(tx, result, { before });

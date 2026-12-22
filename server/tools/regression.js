@@ -28,6 +28,7 @@ const ALL_PAGES = [
   'profile', 'login', 'signup', 'forgot-password',
   'chinhsachbaomat', 'chinhsachdoitra', 'chinhsachgiaohang',
   'sanpham-ao', 'sanpham-quan', 'sanpham-giay', 'handbags', 'gold-jewellery', 'sale',
+  'favourites',
 ];
 /* 3 trang co y KHONG migrate — van serve qua express.static. */
 const NOT_MIGRATED = ['invoice', 'admin', 'checkout'];
@@ -128,14 +129,14 @@ function row(name, ok, detail) {
   const { R, i18n } = loadClientGlobals();
   const pages = {};
 
-  /* 1. 21/21 trang HTTP 200 --------------------------------------------------- */
+  /* 1. 22/22 trang HTTP 200 --------------------------------------------------- */
   let ok200 = 0;
   for (const k of ALL_PAGES) {
     const r = await req('GET', BASE + '/' + R.PATHS[k]);
     pages[k] = r;
     if (r.status === 200) ok200++;
   }
-  row('21/21 trang HTTP 200', ok200 === 21, ok200 + '/21');
+  row('22/22 trang HTTP 200', ok200 === 22, ok200 + '/22');
 
   /* 2. asset .js/.css gay ------------------------------------------------------ */
   const seen = new Set();
@@ -166,7 +167,7 @@ function row(name, ok, detail) {
     if (missing.length === 0) globalsOk++;
     else console.log('   ' + k + ' thieu: ' + missing.join(', '));
   }
-  row('BreezeRoutes/BreezeTheme/__i18n/money du', globalsOk === 21, globalsOk + '/21');
+  row('BreezeRoutes/BreezeTheme/__i18n/money du', globalsOk === 22, globalsOk + '/22');
 
   /* 5. currentPageKey() dung khoa --------------------------------------------- */
   let keyOk = 0;
@@ -174,7 +175,7 @@ function row(name, ok, detail) {
     if (R.keyOf('/' + R.PATHS[k]) === k) keyOk++;
     else console.log('   keyOf sai o ' + k);
   }
-  row('currentPageKey() dung khoa', keyOk === 21, keyOk + '/21');
+  row('currentPageKey() dung khoa', keyOk === 22, keyOk + '/22');
 
   /* 6+7. khoa i18n: co tren trang thi phai co ca VI lan EN --------------------- */
   const dictVi = i18n.UI.vi || {};
@@ -200,10 +201,10 @@ function row(name, ok, detail) {
   for (const k of ALL_PAGES) {
     if (/data-lang="vi"/.test(pages[k].body) && /data-lang="en"/.test(pages[k].body)) langBtn++;
   }
-  /* Dung 18: checkout, invoice, admin khong co footer chung -> khong co nut doi ngon
+  /* Dung 19: checkout, invoice, admin khong co footer chung -> khong co nut doi ngon
      ngu. Da doi chieu 3 file GOC, chung cung khong he co — day la hien trang cu, khong
      phai hoi quy cua dot migrate. */
-  row('nut [data-lang] VI+EN co mat', langBtn === 18, langBtn + '/21 (checkout/invoice/admin von khong co footer)');
+  row('nut [data-lang] VI+EN co mat', langBtn === 19, langBtn + '/22 (checkout/invoice/admin von khong co footer)');
 
   /* 8. API cong khai / can quyen ---------------------------------------------- */
   const pub = await req('GET', BASE + '/api/products');
@@ -253,7 +254,7 @@ function row(name, ok, detail) {
   const guard = /group-b-route-keys/.test(fs.readdirSync(path.join(CLIENT, 'js/__tests__')).join(','));
   row('chot chan hoi quy .html con nguyen', guard && testOk, guard ? 'group-b-route-keys.test.js pass' : 'MAT FILE TEST');
 
-  /* 13. CSP that tren HTML that cua 21 trang --------------------------------- */
+  /* 13. CSP that tren HTML that cua 22 trang --------------------------------- */
   /* May nay khong co headless browser nen khong "mo trang xem Console" duoc. Thay vao
      do kiem dung nhung gi trinh duyet se kiem, tren HTML server tra ve:
        - header la Content-Security-Policy (CHAN that), KHONG phai ban Report-Only;
@@ -268,7 +269,7 @@ function row(name, ok, detail) {
   }
   cspProblems.slice(0, 10).forEach((m) => console.log('   csp: ' + m));
   row('CSP enforce + nonce + 0 inline + allowlist', cspProblems.length === 0,
-    cspProblems.length ? cspProblems.length + ' loi (xem tren)' : '21/21 trang sach');
+    cspProblems.length ? cspProblems.length + ' loi (xem tren)' : '22/22 trang sach');
 
   /* 14. moi link CSS/JS noi bo mang ?v=<hash noi dung> dung ----------------- */
   /* Cloudflare giu CSS/JS 4 gio; server/lib/asset-version.js gan ?v= de F5 la thay ban
@@ -297,7 +298,7 @@ function row(name, ok, detail) {
   }
   verProblems.slice(0, 10).forEach((m) => console.log('   ?v=: ' + m));
   row('CSS/JS noi bo co ?v= dung hash', verProblems.length === 0,
-    verProblems.length ? verProblems.length + ' loi / ' + verCount + ' link' : verCount + ' link tren 21 trang');
+    verProblems.length ? verProblems.length + ' loi / ' + verCount + ' link' : verCount + ' link tren 22 trang');
 
   /* --- in bang ------------------------------------------------------------- */
   console.log('');

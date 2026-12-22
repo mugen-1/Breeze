@@ -6,14 +6,15 @@ const { ALL_STATUSES } = require('./order-state');
 const { STEPS } = require('./shipping-state');
 const { hub } = require('./notification-events');
 
-const TYPES = Object.freeze(['order_status', 'order_shipping', 'review_new', 'voucher_new']);
-const CUSTOMER_TYPES = Object.freeze(['order_status', 'order_shipping', 'voucher_new']);
+const TYPES = Object.freeze(['order_status', 'order_shipping', 'review_new', 'voucher_new', 'back_in_stock']);
+const CUSTOMER_TYPES = Object.freeze(['order_status', 'order_shipping', 'voucher_new', 'back_in_stock']);
 const REVIEWER_TYPES = Object.freeze(['review_new']);
 const REVIEW_PERMISSION = 'review:moderate';
 const MAX_DATA_LENGTH = 1000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const BIGINT_MAX = 9223372036854775807n;
+const INT_MAX = 2147483647;
 
 class NotificationError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -30,6 +31,9 @@ const isRating = value => Number.isInteger(value) && value >= 1 && value <= 5;
 const isVoucherCode = value => typeof value === 'string' && /^[A-Z0-9]{3,30}$/.test(value);
 const isPercentOff = value => Number.isInteger(value) && value >= 1 && value <= 50;
 const isMaxDiscount = value => value === null || isPositiveInteger(value);
+const isProductId = value => Number.isInteger(value) && value >= 0 && value <= INT_MAX;
+const isVariantSize = value => value === null || (typeof value === 'string' && value.length >= 1 && value.length <= 40);
+const isColorLabel = value => value === null || (typeof value === 'string' && value.length >= 1 && value.length <= 80);
 
 const SCHEMAS = Object.freeze({
   order_status: Object.freeze({
@@ -49,6 +53,11 @@ const SCHEMAS = Object.freeze({
     code: isVoucherCode,
     percentOff: isPercentOff,
     maxDiscount: isMaxDiscount,
+  }),
+  back_in_stock: Object.freeze({
+    productId: isProductId,
+    size: isVariantSize,
+    color: isColorLabel,
   }),
 });
 
@@ -198,6 +207,38 @@ async function createForCustomers(tx, { refId, data } = {}) {
   return { userIds };
 }
 
+async function createBackInStock(tx, entries) {
+  if (!Array.isArray(entries)) throw new TypeError('entries phải là mảng');
+  const type = 'back_in_stock';
+  const prepared = entries.map(entry => {
+    if (!entry || typeof entry !== 'object') throw new TypeError('entry không hợp lệ');
+    if (!isPositiveInteger(entry.variantId) || entry.variantId > INT_MAX) throw new TypeError('variantId không hợp lệ');
+    const json = serialize(type, { productId: entry.productId, size: entry.size, color: entry.color });
+    return { variantId: entry.variantId, ref: checkRef(entry.variantId), json };
+  });
+  let created = 0;
+  const users = new Set();
+  for (const item of prepared) {
+    const result = await new sql.Request(tx)
+      .input('type', sql.VarChar(30), type)
+      .input('ref', sql.BigInt, item.ref)
+      .input('data', sql.NVarChar(MAX_DATA_LENGTH), item.json)
+      .input('vid', sql.Int, item.variantId)
+      .input('role', sql.VarChar(20), 'customer')
+      .query(`INSERT INTO dbo.notifications (user_id, type, ref_id, data)
+        OUTPUT INSERTED.user_id
+        SELECT w.user_id, @type, @ref, @data
+        FROM dbo.wishlists w
+        JOIN dbo.users u ON u.id = w.user_id
+        WHERE w.variant_id = @vid AND u.role = @role;`);
+    created += result.recordset.length;
+    for (const row of result.recordset) users.add(row.user_id);
+  }
+  const userIds = [...users];
+  if (userIds.length) publishAfterCommit(tx, userIds);
+  return { created, userIds };
+}
+
 async function list(pool, user, options = {}) {
   checkActor(user);
   const opts = options === null || typeof options !== 'object' ? {} : options;
@@ -216,6 +257,7 @@ async function list(pool, user, options = {}) {
     FROM dbo.notifications n
     LEFT JOIN dbo.products p
       ON n.type = 'review_new' AND p.id = TRY_CAST(JSON_VALUE(n.data, '$.productId') AS INT)
+        OR n.type = 'back_in_stock' AND p.id = TRY_CAST(JSON_VALUE(n.data, '$.productId') AS INT)
     WHERE n.user_id = @uid AND n.type IN (${typeList})${page}
     ORDER BY n.id DESC
     OPTION (RECOMPILE);
@@ -233,7 +275,7 @@ async function list(pool, user, options = {}) {
       read: row.read_at !== null && row.read_at !== undefined,
       createdAt: row.created_at,
     };
-    if (row.type === 'review_new') item.product = row.name_vi === null || row.name_vi === undefined ? null : { name: row.name_vi, nameEn: row.name_en };
+    if (row.type === 'review_new' || row.type === 'back_in_stock') item.product = row.name_vi === null || row.name_vi === undefined ? null : { name: row.name_vi, nameEn: row.name_en };
     return item;
   });
   return { items, nextBefore: more ? items[items.length - 1].id : null, unread: Number(result.recordsets[1][0].unread) };
@@ -307,5 +349,5 @@ async function removeForRef(tx, types, refId) {
 
 module.exports = {
   NotificationError, TYPES, MAX_DATA_LENGTH,
-  visibleTypes, createForUser, createForReviewers, createForCustomers, list, unreadCount, markRead, markAllRead, removeForRef,
+  visibleTypes, createForUser, createForReviewers, createForCustomers, createBackInStock, list, unreadCount, markRead, markAllRead, removeForRef,
 };

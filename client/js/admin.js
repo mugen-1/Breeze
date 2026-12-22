@@ -77,6 +77,7 @@
             if (which !== 'panel' && window.BreezeAdminReceipts) window.BreezeAdminReceipts.reset();
             if (which !== 'panel' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.reset();
             if (which !== 'panel' && window.BreezeAdminVouchers) window.BreezeAdminVouchers.reset();
+            if (which !== 'panel' && window.BreezeAdminWishlist) window.BreezeAdminWishlist.reset();
             if (which !== 'panel' && window.BreezeAdminNotifications) window.BreezeAdminNotifications.reset();
             if (which === 'panel') {
                 $('panel').style.display = 'block';
@@ -189,6 +190,7 @@
                 case 'receipts': break; // admin-receipts.js tự vẽ lại từ dữ liệu đã tải khi langchange.
                 case 'flashsales': break;
                 case 'vouchers': break;
+                case 'wishlist': break;
                 default: loadDashboard();
             }
             if ($('inventory-modal').classList.contains('open') && _inventoryData) renderInventory(_inventoryData);
@@ -212,6 +214,7 @@
             statistics: 'view-statistics',
             users: 'view-users',
             reviews: 'view-reviews',
+            wishlist: 'view-wishlist',
             blacklist: 'view-blacklist',
             feedback: 'view-feedback',
             profile: 'view-profile',     // không có nút trong menu trái — mở từ popup user card
@@ -240,6 +243,7 @@
             if (fromDrawer) focusViewHeading(t);
             if (t === 'profile') refreshProfileView();
             if (t === 'reviews' && window.BreezeAdminReviews) window.BreezeAdminReviews.load(1);
+            if (t === 'wishlist' && window.BreezeAdminWishlist) window.BreezeAdminWishlist.load();
             // Tab Nhật ký: truyền BẢN SAO quyền từ /api/me (module tự quyết cột IP / ô chọn nhóm theo quyền, không theo role).
             if (t === 'auditlog' && window.BreezeAdminAudit) window.BreezeAdminAudit.load(1, _perms.slice());
             // Nhà cung cấp: cũng nhận BẢN SAO quyền — có supplier:write mới hiện nút Thêm / Sửa / Ngừng – Mở lại.

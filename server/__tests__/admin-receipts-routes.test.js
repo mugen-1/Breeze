@@ -7,6 +7,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 
 let db, actor, events, failAudit, routeSql, security;
 const clone = x => structuredClone(x);
@@ -37,6 +38,7 @@ class Request {
   input(name, type, value) { this.p[name] = value; return this; }
   async query(raw) {
     const q = raw.replace(/\s+/g, ' ').trim(), p = this.p;
+    const available = availability.handle(q, p); if (available) return available;
     if (q.startsWith('INSERT INTO dbo.SecurityEvents')) { security.push({ ...p }); return rs([]); }
     const d = this.tx ? this.tx.data : db;
     if (!d) throw new Error('SQL sau commit/rollback');
@@ -663,6 +665,23 @@ test('receive: audit() lỗi -> 500, rollback: tồn, sổ kho, trạng thái đ
   assert.deepEqual([r.status, r.body.code], [500, 'RECEIPT_ADMIN_ERROR']);
   assert.deepEqual([clone([db.variants, db.products]), db.movements.length, db.receipts[0].status, events],
     [snap, 0, 'approved', ['begin', 'rollback']]);
+});
+
+test('receive: ghi thông báo có hàng lại lỗi -> 500, rollback: tồn, sổ kho, trạng thái, audit đều không đổi', async t => {
+  const rc = await approvedReceipt();
+  const snap = clone([db.variants, db.products]);
+  quiet(t);
+  availability.flip(5, 52);
+  availability.fail = new Error('thông báo có hàng lại giả lỗi');
+  try {
+    const r = await call('POST', `/${rc.id}/receive`);
+    assert.deepEqual([r.status, r.body.code], [500, 'RECEIPT_ADMIN_ERROR']);
+    assert.ok(availability.calls.includes('notify:52'));
+    assert.deepEqual([clone([db.variants, db.products]), db.movements.length, db.audit.length, db.receipts[0].status, events],
+      [snap, 0, 0, 'approved', ['begin', 'rollback']]);
+  } finally {
+    availability.reset();
+  }
 });
 
 test('receive: chạm UNIQUE (receipt_id, variant_id) của sổ kho -> 409 RECEIPT_INVALID_STATE, rollback', async () => {

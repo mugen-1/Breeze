@@ -116,9 +116,42 @@
             if (!max) return tr('notif.voucher.percent', { code: data.code, percent: percent });
             return tr('notif.voucher.percentMax', { code: data.code, percent: percent, amount: money(max) });
         }
+        function isStock(item) { return item.type === 'back_in_stock'; }
+        function stockName(product) {
+            if (!product || typeof product !== 'object') return '';
+            var vi = typeof product.name === 'string' ? product.name.trim() : '';
+            var en = typeof product.nameEn === 'string' ? product.nameEn.trim() : '';
+            return window.__i18n && window.__i18n.current === 'en' ? en || vi : vi || en;
+        }
+        function describeStock(item, data) {
+            var name = stockName(item.product);
+            if (!name) return tr('notif.stock.generic');
+            var parts = [name];
+            if (typeof data.size === 'string' && data.size.trim()) parts.push(tr('notif.stock.size', { size: data.size.trim() }));
+            if (typeof data.color === 'string' && data.color.trim()) parts.push(tr('notif.stock.color', { color: data.color.trim() }));
+            return tr('notif.stock.back', { item: parts.join(', ') });
+        }
+        function stockHref(item) {
+            var data = item.data && typeof item.data === 'object' ? item.data : {};
+            var id = data.productId;
+            if (typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id > 2147483647) return window.BreezeRoutes.to('favourites');
+            var variant = /^[1-9]\d{0,9}$/.test(item.refId) && Number(item.refId) <= 2147483647 ? item.refId : undefined;
+            return window.BreezeRoutes.to('product', { id: id, variant: variant });
+        }
+        function rowHref(item) {
+            if (isVoucher(item)) return window.BreezeRoutes.to('cart');
+            if (isStock(item)) return stockHref(item);
+            return window.BreezeRoutes.to('orders', { order: item.refId });
+        }
+        function rowIcon(item) {
+            if (isVoucher(item)) return 'ticket';
+            if (isStock(item)) return 'heart';
+            return item.type === 'order_shipping' ? 'truck' : 'shopping-bag';
+        }
         function describe(item) {
             var data = item.data && typeof item.data === 'object' ? item.data : {};
             if (isVoucher(item)) return describeVoucher(data);
+            if (isStock(item)) return describeStock(item, data);
             var code = data.orderCode === undefined || data.orderCode === null ? item.refId : String(data.orderCode);
             var key = item.type === 'order_shipping' ? 'notif.ship.' + data.shippingStatus : 'notif.order.' + data.status;
             var text = tr(key, { code: code });
@@ -138,13 +171,13 @@
         }
 
         function buildRow(item) {
-            if (item.type !== 'order_status' && item.type !== 'order_shipping' && !isVoucher(item)) return null;
-            var href = isVoucher(item) ? window.BreezeRoutes.to('cart') : window.BreezeRoutes.to('orders', { order: item.refId });
+            if (item.type !== 'order_status' && item.type !== 'order_shipping' && !isVoucher(item) && !isStock(item)) return null;
+            var href = rowHref(item);
             var row = node('li', 'notif-row');
             var link = node('a', 'notif-item' + (item.read ? '' : ' is-unread'), row);
             link.setAttribute('href', href);
             link.setAttribute('data-id', item.id);
-            icon(node('span', 'notif-icon', link), isVoucher(item) ? 'ticket' : item.type === 'order_shipping' ? 'truck' : 'shopping-bag');
+            icon(node('span', 'notif-icon', link), rowIcon(item));
             var main = node('span', 'notif-main', link);
             node('span', 'notif-sr', main).textContent = item.read ? '' : tr('notif.unreadItem') + '. ';
             node('span', 'notif-text', main).textContent = describe(item);

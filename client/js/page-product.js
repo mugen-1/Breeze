@@ -65,9 +65,11 @@
         if (box) {
             box.style.display = p.size_configured ? '' : 'none';
             box.innerHTML = p.size_configured ? variants.filter(function (v) { return v.size != null; }).map(function (v) {
-                return '<button type="button" class="pd-size" data-size="' + esc(v.size) +
+                return '<button type="button" class="pd-size' + (v.available ? '' : ' unavailable') +
+                    '" data-size="' + esc(v.size) +
                     '" data-variant-id="' + esc(v.id) + '" aria-pressed="false"' +
-                    (v.available ? '' : ' disabled aria-disabled="true" title="' + esc(t('sr.soldOut')) + '"') +
+                    (v.available ? '' : ' aria-label="' + esc(v.size + ' — ' + t('sr.soldOut')) +
+                        '" title="' + esc(t('sr.soldOut')) + '"') +
                     '>' + esc(v.size) + '</button>';
             }).join('') : '';
         }
@@ -98,6 +100,10 @@
     var buyNowBtn = document.getElementById('pd-buy-now');
     var buyNowBusy = false, buyNowController = null, buyNowUid = null;
     var statusEl = document.getElementById('pd-selection-status');
+    var wishRow = document.getElementById('pd-wish-row');
+    var wishBtn = document.getElementById('pd-wish');
+    var wishText = document.getElementById('pd-wish-text');
+    var wishHint = document.getElementById('pd-wish-hint');
     var reviewBtn = document.getElementById('pd-review-open');
     var reviewOverlay = document.getElementById('pd-review-overlay');
     var reviewClose = document.getElementById('pd-review-close');
@@ -211,8 +217,60 @@
         }
         addBtn.textContent = soldOut ? t('sr.soldOut') : t('pd.addToCart');
         addBtn.classList.toggle('sold-out', soldOut);
+        renderWish();
         return ready ? chosen : null;
     }
+
+    function wishVariant(p) {
+        var variantId = Number(root.getAttribute('data-variant-id'));
+        var chosen = (p.variants || []).find(function (v) { return v.id === variantId; });
+        if (!chosen || chosen.is_active === false) return null;
+        if (p.color_configured && (!selectedColor || chosen.color !== selectedColor.key)) return null;
+        if (p.size_configured && chosen.size == null) return null;
+        return chosen;
+    }
+    function wishHintKey(p, variant, on) {
+        if (variant) return on && !variant.available ? 'wish.notifyBack' : '';
+        var needsColor = p.color_configured && !selectedColor;
+        var needsSize = !!p.size_configured;
+        if (needsColor && needsSize) return 'wish.pickBoth';
+        if (needsSize) return 'wish.pickSize';
+        if (needsColor) return 'wish.pickColor';
+        return '';
+    }
+    function renderWish() {
+        if (!wishRow || !wishBtn) return;
+        var api = window.BreezeWishlist;
+        var show = !!api && !!current && api.isAvailable();
+        wishRow.hidden = !show;
+        if (!show) { wishBtn.disabled = true; return; }
+        var variant = wishVariant(current);
+        var on = !!variant && api.has(variant.id);
+        var label = t(on ? 'wish.liked' : 'wish.like');
+        wishBtn.disabled = !variant;
+        wishBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        wishBtn.setAttribute('aria-busy', variant && api.isBusy(variant.id) ? 'true' : 'false');
+        wishBtn.setAttribute('aria-label', label);
+        wishBtn.classList.toggle('is-liked', on);
+        var icon = wishBtn.querySelector('.fa');
+        if (icon) {
+            icon.classList.toggle('fa-heart', on);
+            icon.classList.toggle('fa-heart-o', !on);
+        }
+        if (wishText) wishText.textContent = label;
+        if (wishHint) {
+            var hint = wishHintKey(current, variant, on);
+            wishHint.textContent = hint ? t(hint) : '';
+            wishHint.hidden = !hint;
+        }
+    }
+    if (wishBtn) wishBtn.addEventListener('click', function () {
+        var api = window.BreezeWishlist;
+        if (!api || !current || wishBtn.disabled) return;
+        var variant = wishVariant(current);
+        if (variant) api.toggle({ productId: current.id, variantId: variant.id });
+    });
+    document.addEventListener('wishlistchange', renderWish);
 
     function buyNowUserId() {
         var helper = window.AuthHelper;
@@ -362,6 +420,8 @@
         renderSizes(p);
         renderGallery(p);
         renderAvailability(p);
+        preselectVariant(p);
+        if (window.BreezeWishlist) window.BreezeWishlist.load();
         reviewBtn.disabled = false;
         loadRelated(p);
         document.dispatchEvent(new CustomEvent('breeze:product-loaded',{detail:{productId:p.id}}));
@@ -378,6 +438,7 @@
         if (addBtn) addBtn.disabled = true;
         if (buyNowBtn) buyNowBtn.disabled = true;
         reviewBtn.disabled = true;
+        renderWish();
     }
 
     function relatedCard(p) {
@@ -410,6 +471,7 @@
                 if (relatedSection) relatedSection.hidden = false;
                 fillFlashLabels(ul);
                 if (typeof window._injectAddToCartButtons === 'function') window._injectAddToCartButtons();
+                if (window.BreezeWishlist) window.BreezeWishlist.decorate(ul);
                 var ct = window.__i18n && window.__i18n.T[currentLang()] && window.__i18n.T[currentLang()].cart;
                 if (ct) ul.querySelectorAll('.btn-add-cart:not(.added)').forEach(function (b) { b.textContent = ct.add; });
             })
@@ -505,19 +567,59 @@
             });
     }
 
-    // Chỉ chọn variant đang bán và còn hàng; không tự chọn size đầu tiên.
-    document.getElementById('pd-colors').addEventListener('click', function (e) {
-        var btn = e.target.closest('.pd-color');
-        if (!btn || !current) return;
-        selectedColor = (current.colors || []).find(function (c) { return c.key === btn.getAttribute('data-color-key'); });
-        if (!selectedColor) return;
-        this.querySelectorAll('.pd-color').forEach(function (c) { c.classList.remove('selected'); c.setAttribute('aria-pressed', 'false'); });
-        btn.classList.add('selected');
-        btn.setAttribute('aria-pressed', 'true');
+    // Chỉ chọn variant đang bán; không tự chọn size đầu tiên.
+    function markSelected(box, selector, attr, value, btn) {
+        var target = btn || null;
+        box.querySelectorAll(selector).forEach(function (el) {
+            el.classList.remove('selected');
+            el.setAttribute('aria-pressed', 'false');
+            if (!target && el.getAttribute(attr) === value) target = el;
+        });
+        if (target) {
+            target.classList.add('selected');
+            target.setAttribute('aria-pressed', 'true');
+        }
+    }
+    function chooseColor(key, btn) {
+        var color = (current.colors || []).find(function (c) { return c.key === key; });
+        if (!color) return false;
+        selectedColor = color;
+        markSelected(document.getElementById('pd-colors'), '.pd-color', 'data-color-key', key, btn);
         root.setAttribute('data-color', selectedColor.label);
         renderSizes(current);
         renderGallery(current);
         renderAvailability(current);
+        return true;
+    }
+    function chooseSize(variantId, btn) {
+        var variant = (current.variants || []).find(function (v) {
+            return String(v.id) === String(variantId) && v.size != null &&
+                (!current.color_configured || (selectedColor && v.color === selectedColor.key));
+        });
+        if (!variant) return false;
+        markSelected(document.getElementById('pd-sizes'), '.pd-size', 'data-variant-id', String(variant.id), btn);
+        root.setAttribute('data-variant-id', variant.id);
+        root.setAttribute('data-size', variant.size);
+        renderAvailability(current);
+        return true;
+    }
+    function variantFromUrl(p) {
+        var raw;
+        try { raw = new URLSearchParams(window.location.search).get('variant'); } catch (e) { return null; }
+        if (raw === null || !/^[1-9]\d{0,9}$/.test(raw) || Number(raw) > 2147483647) return null;
+        return (p.variants || []).find(function (v) { return v.id === Number(raw) && v.is_active !== false; }) || null;
+    }
+    function preselectVariant(p) {
+        var variant = variantFromUrl(p);
+        if (!variant) return;
+        if (p.color_configured && !chooseColor(variant.color, null)) return;
+        if (p.size_configured) chooseSize(variant.id, null);
+    }
+
+    document.getElementById('pd-colors').addEventListener('click', function (e) {
+        var btn = e.target.closest('.pd-color');
+        if (!btn || !current) return;
+        chooseColor(btn.getAttribute('data-color-key'), btn);
     });
     prevBtn.addEventListener('click', function () {
         if (!prevBtn.disabled) showGalleryImage(galleryIndex - 1);
@@ -543,17 +645,7 @@
     document.getElementById('pd-sizes').addEventListener('click', function (e) {
         var btn = e.target.closest('.pd-size');
         if (!btn || btn.disabled || !current) return;
-        var variant = (current.variants || []).find(function (v) {
-            return String(v.id) === btn.getAttribute('data-variant-id') && v.available && v.size != null &&
-                (!current.color_configured || (selectedColor && v.color === selectedColor.key));
-        });
-        if (!variant) return;
-        this.querySelectorAll('.pd-size').forEach(function (s) { s.classList.remove('selected'); s.setAttribute('aria-pressed', 'false'); });
-        btn.classList.add('selected');
-        btn.setAttribute('aria-pressed', 'true');
-        root.setAttribute('data-variant-id', variant.id);
-        root.setAttribute('data-size', variant.size);
-        renderAvailability(current);
+        chooseSize(btn.getAttribute('data-variant-id'), btn);
     });
 
     // Modal bảng size.

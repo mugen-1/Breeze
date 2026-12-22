@@ -8,6 +8,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 
 let db, events, lastTx;
 const clone = x => structuredClone(x);
@@ -23,6 +24,7 @@ class Request {
   input(name, type, value) { this.p[name] = value; return this; }
   async query(raw) {
     const q = raw.replace(/\s+/g, ' ').trim();
+    const available = availability.handle(q, this.p); if (available) return available;
     events.push(this.tx ? 'sql:tx' : 'sql:pool');
     return handle(q, this.p, this.tx ? this.tx.data : db);
   }
@@ -304,6 +306,38 @@ for (const [name, run] of [
     assert.ok(result && result.product, 'vẫn trả kết quả đọc lại như cũ');
     assert.deepEqual(db, original);
     assert.ok(events.includes('commit') && events.at(-1) === 'sql:pool', 'commit rồi đọc lại qua pool như đường cũ');
+  });
+}
+
+for (const [name, run, productId, variantId] of [
+  ['changeSizes', o => changeSizes(pool, 5, 1, 'adjust', { variant_id: 51, stock: 6, expected_stock: 4, reason: 'x' }, o), 5, 51],
+  ['changeColors', o => changeColors(pool, 6, 1, 'adjust', { variant_id: 61, stock: 5, expected_stock: 2, reason: 'x' }, o), 6, 61],
+]) {
+  test(`${name}: thông báo có hàng lại ghi trong tx, trước hook và commit`, async () => {
+    availability.flip(productId, variantId, []);
+    try {
+      let seen = null;
+      await run({ onCommitting: async () => { seen = [...availability.calls]; events.push('hook'); } });
+      assert.ok(seen.includes('notify:' + variantId), 'thông báo đã ghi trước khi gọi hook');
+      beforeCommit();
+    } finally {
+      availability.reset();
+    }
+  });
+
+  test(`${name}: ghi thông báo có hàng lại lỗi -> rollback, dữ liệu không đổi, hook không được gọi`, async () => {
+    const original = clone(db), hook = spy(), boom = new Error('thông báo có hàng lại giả lỗi');
+    availability.flip(productId, variantId);
+    availability.fail = boom;
+    try {
+      await assert.rejects(run({ onCommitting: hook }), e => e === boom);
+      assert.equal(hook.calls.length, 0);
+      assert.deepEqual(db, original);
+      assert.equal(events.at(-1), 'rollback');
+      assert.ok(!events.includes('commit'));
+    } finally {
+      availability.reset();
+    }
   });
 }
 

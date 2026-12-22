@@ -31,6 +31,7 @@ const { fetchPayments, completeCodPayment } = require('../lib/order-payment');
 const { recordInventoryMovement } = require('../lib/inventory-movement');
 const { lockSchedule, sqlNow, flashPriceConflict } = require('../lib/flash-sale-db');
 const { readSizes, changeSizes, SizeError, SIZE_CONFIGURED_SQL, COLOR_CONFIGURED_SQL, sizeProfile } = require('../lib/size-variants');
+const { captureAvailability, notifyBackInStock } = require('../lib/back-in-stock');
 const { readColors, changeColors, ColorError } = require('../lib/color-variants');
 
 // Bọc toàn bộ router: chưa đăng nhập -> 401; không phải admin/staff -> 403.
@@ -44,6 +45,7 @@ router.use('/suppliers', require('./admin-suppliers'));
 router.use('/receipts', require('./admin-receipts'));
 router.use('/flash-sales', require('./admin-flash-sales'));
 router.use('/vouchers', require('./admin-vouchers'));
+router.use('/wishlist', require('./admin-wishlist'));
 
 // Bộ lọc gồm cả trạng thái legacy; mục tiêu chuyển trạng thái do order-state.js quản lý.
 const ORDER_STATUSES = ALL_STATUSES;
@@ -506,6 +508,8 @@ router.put('/products/:id', requirePermission('product:write'), async (req, res)
         conflict: { flash_sale_id: flashConflict.flash_sale_id, name: flashConflict.name, flash_price: flashConflict.flash_price } });
     }
 
+    const availabilityChange = stockChanged || updates.is_active !== undefined;
+    const available = availabilityChange ? await captureAvailability(tx, [idc.value]) : null;
     // Dựng câu UPDATE động: mỗi cột 1 param có kiểu đúng.
     const request = new sql.Request(tx).input('id', sql.Int, idc.value);
     const setParts = [];
@@ -545,6 +549,7 @@ router.put('/products/:id', requirePermission('product:write'), async (req, res)
         .query(`UPDATE dbo.product_variants SET is_active = @active, updated_at = SYSUTCDATETIME()
                 WHERE product_id = @pid AND (@active = 0 OR is_base = 1);`);
     }
+    if (availabilityChange) await notifyBackInStock(tx, [idc.value], available);
     // Audit cùng tx: before = dòng đã khoá UPDLOCK, after = OUTPUT của UPDATE; buildAuditRow giữ cột đổi
     // (không cột nào đổi vẫn ghi {} / {}). Lỗi ghi log -> rollback, 500 như cũ.
     const afterRow = productColumns(updated.recordset[0]);

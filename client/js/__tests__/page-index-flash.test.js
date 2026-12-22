@@ -192,6 +192,7 @@ async function setup(opts) {
     matchMedia: (q) => ({ matches: !!opts.reducedMotion && /reduce/.test(q) }),
   };
   if (opts.api) win.BreezeFlashSale = opts.api;
+  if (opts.wishlist) win.BreezeWishlist = opts.wishlist;
   const r = load('page-index-flash.js', { deps: ['routes.js', 'utils-format.js'], doc, globals, window: win });
   const section = byId('flash-sale');
   const viewport = section.querySelector('.flash-viewport');
@@ -610,6 +611,56 @@ console.log('page-index-flash.js');
       eq('doi vong giua luc truot -> chi con the vong moi', ids(r), seq(201, 206));
       eq('doi vong -> chot chan bi huy', guards(r).length, 0);
     }
+  }
+
+  {
+    const roots = [];
+    const wishlist = {
+      decorate(root) {
+        roots.push(root);
+        root.querySelectorAll('.product-top').forEach((top) => {
+          if (!top.querySelector('.wish-heart')) top.appendChild(new TNode('button', { class: 'wish-heart', type: 'button' }));
+        });
+        return true;
+      },
+    };
+    const items = [
+      product(1, { size_configured: false, color_configured: false, variants: [{ id: 901 }] }),
+      product(2, { size_configured: false, color_configured: true, variants: [{ id: 902 }, { id: 903 }] }),
+      product(3, { size_configured: true, color_configured: false, variants: [{ id: 904 }] }),
+      product(4),
+    ].concat(make(6, 10));
+    const api = fakeApi(3600000);
+    const r = await show(st(defR(items)), { api, wishlist });
+    const item = (i) => r.card(i).querySelector('.product-item');
+    eq('the khong size/mau -> co du lieu bien the de tha tim tai cho',
+      [item(0).getAttribute('data-size-configured'), item(0).getAttribute('data-color-configured'), item(0).getAttribute('data-variant-id')],
+      ['false', 'false', '901']);
+    eq('the co mau -> khong gan data-variant-id', [item(1).getAttribute('data-color-configured'), item(1).getAttribute('data-variant-id')], ['true', null]);
+    eq('the co size -> khong gan data-variant-id', [item(2).getAttribute('data-size-configured'), item(2).getAttribute('data-variant-id')], ['true', null]);
+    eq('thieu du lieu bien the -> khong gan data-variant-id', item(3).getAttribute('data-variant-id'), null);
+    check('dung xong danh sach -> gan tim cho danh sach', roots.length === 1 && roots[0] === r.list);
+    check('moi the that co dung 1 nut tim', r.lis().every((li) => li.querySelectorAll('.wish-heart').length === 1));
+    r.viewport.scrollLeft = 1416;
+    r.next.click();
+    const clones = r.lis().slice(10);
+    eq('truot vong -> co 5 the nhan ban', clones.length, 5);
+    check('the nhan ban -> khong nhan doi nut tim', clones.every((li) => li.querySelectorAll('.wish-heart').length === 1));
+    check('the nhan ban -> nut tim khong focus duoc', clones.every((li) => li.querySelector('.wish-heart').getAttribute('tabindex') === '-1' &&
+      li.getAttribute('inert') !== null));
+    check('the that -> nut tim van focus duoc', r.lis().slice(0, 10).every((li) => li.querySelector('.wish-heart').getAttribute('tabindex') === null));
+    api.change(st(progR(flashItems(6, 300))));
+    eq('doi vong -> gan tim lai cho danh sach moi', roots.length, 2);
+    check('doi vong -> moi the moi co dung 1 nut tim', r.lis().length === 6 && r.lis().every((li) => li.querySelectorAll('.wish-heart').length === 1));
+  }
+  {
+    const css = fs.readFileSync(path.join(ROOT, 'client/css/index-flash.css'), 'utf8');
+    const rule = (css.match(/\.flash-badge-soldout \{[^}]*\}/) || [''])[0];
+    check('badge het hang nam ben trai, duoi badge phan tram', /left: 10px/.test(rule) && /top: 38px/.test(rule) && !/right:/.test(rule));
+    check('khong co badge phan tram -> badge het hang len sat tren', /\.flash-badge-pct\[hidden\] \+ \.flash-badge-soldout \{ top: 10px; \}/.test(css));
+    const src = fs.readFileSync(path.join(ROOT, 'server/views/pages/index.ejs'), 'utf8');
+    check('template: badge phan tram dung truoc badge het hang',
+      /<span class="flash-badge flash-badge-pct"><\/span>\s*<span class="flash-badge flash-badge-soldout"/.test(src));
   }
 
   // --- không có hook debug / tua giờ trong code chạy thật ---

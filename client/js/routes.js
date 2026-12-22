@@ -12,7 +12,7 @@
    giả định "URL phải có đuôi .html" ra khỏi code, để lần migrate EJS bật được route
    không đuôi mà không vỡ.
 
-   KHOÁ TRANG = tên file bỏ đuôi. Không phát minh hệ tên mới: 21 tên file hiện tại đều
+   KHOÁ TRANG = tên file bỏ đuôi. Không phát minh hệ tên mới: 22 tên file hiện tại đều
    là slug hợp lệ và không trùng nhau, nên 'cart.html' -> 'cart' là đủ. */
 
 window.BreezeRoutes = (function () {
@@ -41,7 +41,8 @@ window.BreezeRoutes = (function () {
         'sanpham-giay':      'sanpham-giay.html',
         handbags:            'handbags.html',
         'gold-jewellery':    'gold-jewellery.html',
-        sale:                'sale.html'
+        sale:                'sale.html',
+        favourites:          'favourites.html'
     };
 
     /* Rút khoá trang từ một đường dẫn/href bất kỳ.

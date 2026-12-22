@@ -7,6 +7,7 @@ const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const realSql = require('mssql');
+const availability = require('./helpers/back-in-stock').createAvailability();
 
 const XSS = '<img src=x onerror=alert(1)>';
 const SQL_NOW = new Date('2026-12-10T00:00:00.000Z');
@@ -32,6 +33,7 @@ const configured = (d, p) => ({ size_configured: d.variants.some(v => v.product_
 const catSlug = (d, p) => d.categories.find(c => c.id === p.category_id).slug;
 const sqlSeen = [];
 function handle(q, p, d, inTx) {
+  const available = availability.handle(q, p); if (available) return available;
   sqlSeen.push(q);
   if (!d) throw new Error('SQL sau rollback');
   if (q.startsWith('INSERT INTO dbo.audit_logs')) {
@@ -308,6 +310,36 @@ test('PRODUCT_UPDATE: audit() lỗi -> rollback, sản phẩm không đổi, 500
     { status: 500, body: { status: 'error', message: 'Không cập nhật được sản phẩm' } });
   assert.deepEqual(prod(db, 5), original); assert.equal(db.movements.length, 0); assert.equal(db.audit.length, 0);
 });
+
+test('PRODUCT_UPDATE: chỉ đọc tình trạng hàng khi tồn đổi hoặc body có is_active', async () => {
+  availability.reset();
+  assert.equal((await call('PUT', '/products/5', { name_vi: 'Túi mới' })).status, 200);
+  assert.equal((await call('PUT', '/products/5', { stock: 7, stock_reason: 'x' })).status, 200);
+  assert.deepEqual(availability.calls, []);
+  assert.equal((await call('PUT', '/products/5', { stock: 8, stock_reason: 'x' })).status, 200);
+  assert.deepEqual(availability.calls, ['product:5', 'product:5']);
+  availability.reset();
+  assert.equal((await call('PUT', '/products/5', { is_active: true })).status, 200);
+  assert.deepEqual(availability.calls, ['product:5', 'product:5']);
+  availability.reset();
+});
+for (const body of [{ stock: 1, stock_reason: 'x' }, { is_active: true }]) {
+  test('PRODUCT_UPDATE ' + Object.keys(body)[0] + ': ghi thông báo có hàng lại lỗi -> rollback, sản phẩm không đổi, 500 như cũ', async (t) => {
+    quiet(t);
+    const original = clone([prod(db, 5), db.variants]);
+    availability.flip(5, 50, []);
+    availability.fail = new Error('thông báo có hàng lại giả lỗi');
+    try {
+      assert.deepEqual(await call('PUT', '/products/5', body),
+        { status: 500, body: { status: 'error', message: 'Không cập nhật được sản phẩm' } });
+      assert.ok(availability.calls.includes('notify:50'));
+      assert.deepEqual(clone([prod(db, 5), db.variants]), original);
+      assert.deepEqual([db.movements.length, db.audit.length, events.at(-1)], [0, 0, 'rollback']);
+    } finally {
+      availability.reset();
+    }
+  });
+}
 
 // ---------------- PRODUCT_HIDE ----------------
 test('PRODUCT_HIDE: 200 JSON như cũ, 1 dòng {is_active:true} -> {is_active:false}; ẩn lại -> 200 như cũ, 0 dòng mới', async () => {
