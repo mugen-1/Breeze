@@ -170,6 +170,7 @@
         function reloadCurrentView() {
             if (!document.body.classList.contains('adm-authed')) return;
             renderUserName();   // tên dự phòng "Quản trị viên"/"Admin" theo ngôn ngữ
+            renderSegmentOptions();
             // Hồ sơ không có mục trong menu trái -> không mục nào active, phải xét riêng,
             // nếu không sẽ rơi vào default và nạp lại Dashboard vô ích.
             var active = document.querySelector('.adm-nav-item.active');
@@ -1759,17 +1760,48 @@
 
         // --- Users (chỉ xem, phân trang giống orders) ------------------------
         var _userPage = 1;
+        var USER_SEGMENTS = ['walkin', 'occasional', 'loyal'];
+        var _userSegment = '', _userSegmentCounts = null, _userSeq = 0;
+        function isUserSegment(v) { return USER_SEGMENTS.indexOf(v) !== -1; }
+        function usersUrl() {
+            return '/api/admin/users?page=' + _userPage + '&limit=20' +
+                (_userSegment ? '&segment=' + encodeURIComponent(_userSegment) : '');
+        }
+        function renderSegmentOptions() {
+            var sel = $('user-segment');
+            if (!sel) return;
+            var current = sel.value;
+            sel.querySelectorAll('option').forEach(function (opt) {
+                if (!isUserSegment(opt.value)) return;
+                var name = tr('admVch.aud.' + opt.value);
+                var n = _userSegmentCounts ? _userSegmentCounts[opt.value] : null;
+                opt.textContent = typeof n === 'number' && isFinite(n) ? name + ' (' + n + ')' : name;
+            });
+            sel.value = current;
+        }
         function loadUsers(page) {
             _userPage = page || 1;
-            $('user-body').innerHTML = skeletonRows(7, 8);
+            var seq = ++_userSeq;
+            renderSegmentOptions();
+            $('user-body').innerHTML = skeletonRows(10, 8);
             $('user-pager').innerHTML = '';
-            return api('/api/admin/users?page=' + _userPage + '&limit=20')
+            return api(usersUrl())
                 .then(function (r) { if (!r.ok) throw new Error('users ' + r.status); return r.json(); })
-                .then(renderUsers)
+                .then(function (data) { if (seq === _userSeq) renderUsers(data); })
                 .catch(function (e) {
+                    if (seq !== _userSeq) return;
                     console.error('[admin] load users lỗi:', e);
-                    $('user-body').innerHTML = '<tr><td colspan="7" class="adm-empty">' + tr('adm.errLoadUsers') + '</td></tr>';
+                    $('user-body').innerHTML = '<tr><td colspan="10" class="adm-empty">' + tr('adm.errLoadUsers') + '</td></tr>';
                 });
+        }
+        function segmentCell(u) {
+            return isUserSegment(u.segment) ? esc(tr('admVch.aud.' + u.segment)) : '—';
+        }
+        function countCell(n) {
+            return typeof n === 'number' && isFinite(n) ? esc(String(n)) : '—';
+        }
+        function spentCell(n) {
+            return typeof n === 'number' && isFinite(n) ? esc(money(n)) : '—';
         }
 
         // Role hiển thị: admin | staff | customer (giá trị lạ -> customer, như trước).
@@ -1793,9 +1825,11 @@
 
         function renderUsers(data) {
             var users = (data && data.users) || [];
+            var counts = data && data.segment_counts;
+            if (counts && typeof counts === 'object') { _userSegmentCounts = counts; renderSegmentOptions(); }
             $('user-count').textContent = '(' + ((data && data.total) || 0) + ')';
             if (!users.length) {
-                $('user-body').innerHTML = '<tr><td colspan="7" class="adm-empty">' + tr('adm.emptyUsers') + '</td></tr>';
+                $('user-body').innerHTML = '<tr><td colspan="10" class="adm-empty">' + tr(_userSegment ? 'adm.emptySegment' : 'adm.emptyUsers') + '</td></tr>';
                 $('user-pager').innerHTML = '';
                 return;
             }
@@ -1814,6 +1848,9 @@
                     '<td>' + esc(u.email || '—') + '</td>' +
                     '<td>' + esc(u.display_name || '—') + '</td>' +
                     '<td>' + rolePill(u.role) + '</td>' +
+                    '<td>' + segmentCell(u) + '</td>' +
+                    '<td class="num">' + countCell(u.completed_orders) + '</td>' +
+                    '<td class="num">' + spentCell(u.total_spent) + '</td>' +
                     '<td>' + (u.created_at ? fmtDate(u.created_at) : '—') + '</td>' +
                     '<td>' + (u.last_login ? fmtDate(u.last_login) : '—') + '</td>' +
                     '<td>' + blCell + '</td>' +
@@ -2222,6 +2259,10 @@
                 topSearch.blur();
             });
             $('btn-cancel').addEventListener('click', closeModal);
+            $('user-segment').addEventListener('change', function () {
+                _userSegment = isUserSegment(this.value) ? this.value : '';
+                loadUsers(1);
+            });
             $('user-body').addEventListener('click', function (e) {
                 var button = e.target.closest('[data-customer-detail]');
                 if (button) openCustomerDetail(button.getAttribute('data-customer-detail'), button);

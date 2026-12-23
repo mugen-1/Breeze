@@ -193,7 +193,7 @@ test('SQL admin is allowed into admin routes', async () => {
   state.user.role = 'admin';
   state.routeQuery = (q) => {
     if (q.includes('COUNT(*)')) return result([{ total: 0 }]);
-    assert.match(q, /FROM dbo.users ORDER BY/);
+    assert.match(q, /FROM dbo\.users u CROSS APPLY .* ORDER BY u\.created_at DESC, u\.id DESC/);
     return result([]);
   };
   assert.equal((await call('/api/admin/users')).status, 200);

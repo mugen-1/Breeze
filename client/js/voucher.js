@@ -41,7 +41,8 @@
         MIN_SUBTOTAL: 'co.vlMinSubtotal',
         USAGE_LIMIT: 'co.vlUsageLimit',
         CUSTOMER_LIMIT: 'co.vlCustomerLimit',
-        EMPTY_CART: 'co.vlEmptyCart'
+        EMPTY_CART: 'co.vlEmptyCart',
+        NOT_ELIGIBLE: 'co.vlNotEligible'
     };
     var signedIn = false;
     var available = [];

@@ -331,7 +331,7 @@ const lastCall = r => r.calls[r.calls.length - 1];
   check('ô lỗi Từ / đến nằm ngay dưới đúng ô', ['min_items', 'max_items'].every(f =>
     new RegExp('id="vch-f-' + f + '"[^>]*>\\s*</div>\\s*<p class="sup-field-err" id="vch-e-' + f + '" hidden></p>').test(modalHtml))
     && /\.vch-range \{ display:grid; grid-template-columns:1fr 1fr;/.test(css));
-  check('đối tượng: select 3 lựa chọn all / new / returning', /<select id="vch-f-audience"/.test(html)
+  check('đối tượng: 3 lựa chọn đầu là all / new / returning', /<select id="vch-f-audience"/.test(html)
     && /<option value="all" data-i18n="admVch.aud.all">Mọi khách<\/option>\s*<option value="new" data-i18n="admVch.aud.new">Khách mới<\/option>\s*<option value="returning" data-i18n="admVch.aud.returning">Khách đã mua<\/option>/.test(html));
   check('không còn dòng ghi chú ở đầu modal', !/vch-edit-note|vch-note|admVch\.editNote/.test(html + css + src));
   check('modal: nút Hủy + nút Lưu submit form', /id="vch-cancel"/.test(html) && /type="submit" form="vch-form"[^>]*id="vch-save"/.test(html));
@@ -652,6 +652,82 @@ const lastCall = r => r.calls[r.calls.length - 1];
     per_customer_limit: '0' }), FIELD_IDS), { code: 'SUMMER20', percent_off: 20, label: 'Hè rực rỡ', max_discount: null, audience: 'all', min_items: null,
     max_items: 7, usage_limit: null, per_customer_limit: null });
   eq('util.validateVoucher: chỉ kiểm các ô được truyền', U.validateVoucher(Object.assign({}, EMPTY, { label: 'x', percent_off: '9' }), ['label', 'percent_off']), {});
+
+  const SEGS = ['walkin', 'occasional', 'loyal'];
+  const selectHtml = (html.match(/<select id="vch-f-audience"[^>]*>([\s\S]*?)<\/select>/) || ['', ''])[1];
+  const options = [...selectHtml.matchAll(/<option\b[^>]*>/g)].map(m => m[0]);
+  eq('đối tượng: đúng 6 lựa chọn, đúng thứ tự, mỗi lựa chọn có data-i18n đúng khoá',
+    options.map(o => [(o.match(/value="([^"]*)"/) || [])[1], (o.match(/data-i18n="([^"]*)"/) || [])[1]]),
+    ['all', 'new', 'returning', ...SEGS].map(a => [a, 'admVch.aud.' + a]));
+  eq('đối tượng: chữ mặc định của 3 nhóm trong markup', SEGS.map(a => (selectHtml.match(new RegExp('value="' + a + '" data-i18n="admVch\\.aud\\.' + a + '">([^<]+)<')) || [])[1]),
+    ['Khách vãng lai', 'Khách đến không thường xuyên', 'Khách hàng thân thiết']);
+  eq('khoá tên 3 nhóm: VI / EN', SEGS.map(a => [UI.vi['admVch.aud.' + a], UI.en['admVch.aud.' + a]]),
+    [['Khách vãng lai', 'Walk-in customers'], ['Khách đến không thường xuyên', 'Occasional customers'], ['Khách hàng thân thiết', 'Loyal customers']]);
+  check('danh sách đối tượng khai một nơi, không còn so sánh audience viết tay',
+    (src.match(/var AUDIENCES = \['all', 'new', 'returning', 'walkin', 'occasional', 'loyal'\];/g) || []).length === 1
+    && (src.match(/AUDIENCES\.indexOf\(/g) || []).length === 2 && !/(audience|value) [!=]== '(all|new|returning|walkin|occasional|loyal)'/.test(src));
+
+  eq('util.validateVoucher: nhận đủ 6 đối tượng', ['all', 'new', 'returning', ...SEGS].map(a => U.validateVoucher({ audience: a }, ['audience'])),
+    [{}, {}, {}, {}, {}, {}]);
+  eq('util.validateVoucher: chặn đối tượng lạ', ['', 'vip', 'LOYAL', ' loyal', 'walk-in', 'toString', null, undefined]
+    .map(a => U.validateVoucher({ audience: a }, ['audience'])), Array(8).fill({ audience: { key: 'admVch.v.audience' } }));
+  eq('util.conditionLines: tên nhóm ở cột điều kiện, giá trị lạ không hiện', SEGS.concat(['vip', null]).map(a => U.conditionLines(base({ audience: a })).map(U.lineText)),
+    [['Khách vãng lai'], ['Khách đến không thường xuyên'], ['Khách hàng thân thiết'], [], []]);
+
+  const SEGV = SEGS.map((a, i) => base({ id: 40 + i, code: 'NHOM' + a.toUpperCase(), label: 'Mã nhóm ' + i, percent_off: 10 + i, audience: a,
+    min_items: i === 1 ? 2 : null }));
+  for (const lang of ['vi', 'en']) {
+    r = setup({ lang, responder: () => resp(200, listBody(SEGV)) });
+    await r.api.load(1, ADMIN); await wait();
+    eq('bảng admin (' + lang + '): cột điều kiện hiện đúng tên nhóm', SEGV.map(v => cells(rowOf(r, v.id)).conditions), lang === 'vi'
+      ? [['Khách vãng lai'], ['Khách đến không thường xuyên', 'Từ 2 sản phẩm'], ['Khách hàng thân thiết']]
+      : [['Walk-in customers'], ['Occasional customers', 'At least 2 items'], ['Loyal customers']]);
+  }
+  r = setup({ responder: () => resp(200, listBody(SEGV)) });
+  await r.api.load(1, ADMIN); await wait();
+  r.i18n.current = 'en'; r.doc.fire('langchange');
+  eq('đổi VI sang EN: tên nhóm đổi theo', SEGV.map(v => cells(rowOf(r, v.id)).conditions[0]), ['Walk-in customers', 'Occasional customers', 'Loyal customers']);
+
+  for (const a of SEGS) {
+    r = await openCreate();
+    fill(r, Object.assign({}, VALID, { audience: a }));
+    ROUTE(r, { POST: () => resp(201, { status: 'ok', voucher: base({ id: 50, code: 'SUMMER20', label: 'Hè rực rỡ', percent_off: 20, audience: a }) }) });
+    submit(r); await wait();
+    eq('tạo voucher nhóm ' + a + ': POST gửi đúng audience', [allErrs(r), writes(r).map(c => [c.method, c.url, c.body])],
+      [{}, [['POST', '/api/admin/vouchers', { code: 'SUMMER20', percent_off: 20, label: 'Hè rực rỡ', max_discount: 200000, audience: a,
+        min_items: 1, max_items: 5, usage_limit: 100, per_customer_limit: 1 }]]]);
+  }
+
+  for (const [i, a] of SEGS.entries()) {
+    const v = SEGV[i], other = SEGS[(i + 1) % 3];
+    r = setup({ responder: () => resp(200, listBody(SEGV)) });
+    await r.api.load(1, ADMIN); await wait();
+    ROUTE(r, { ['GET /api/admin/vouchers/' + v.id]: () => resp(200, { status: 'ok', voucher: v }),
+      PUT: () => resp(200, { status: 'ok', voucher: Object.assign({}, v, { audience: other }) }), GET: () => resp(200, listBody(SEGV)) });
+    btn(rowOf(r, v.id), 'Sửa').click(); await wait();
+    eq('sửa voucher nhóm ' + a + ': form chọn đúng nhóm đang lưu', [isOpen(r), r.get('vch-f-audience').value], [true, a]);
+    const n0 = r.calls.length;
+    submit(r); await wait();
+    eq('sửa voucher nhóm ' + a + ': không đổi gì -> không gọi API', [r.get('vch-modal-err').textContent, r.calls.length], ['Chưa có thay đổi nào', n0]);
+    fill(r, { label: 'Mô tả khác' });
+    submit(r); await wait();
+    eq('sửa voucher nhóm ' + a + ': chỉ đổi mô tả -> không gửi audience', writes(r).map(c => c.body), [{ label: 'Mô tả khác' }]);
+    btn(rowOf(r, v.id), 'Sửa').click(); await wait();
+    r.get('vch-f-audience').value = other;
+    r.get('vch-form').fire('change', { target: r.get('vch-f-audience') });
+    submit(r); await wait();
+    eq('sửa voucher nhóm ' + a + ': đổi sang ' + other + ' -> PUT gửi đúng audience', writes(r).slice(1).map(c => [c.method, c.url, c.body]),
+      [['PUT', '/api/admin/vouchers/' + v.id, { audience: other }]]);
+  }
+  r = setup({ responder: () => resp(200, listBody([D1])) });
+  await r.api.load(1, ADMIN); await wait();
+  ROUTE(r, { 'GET /api/admin/vouchers/1': () => resp(200, { status: 'ok', voucher: D1 }), PUT: () => resp(200, { status: 'ok', voucher: D1 }),
+    GET: () => resp(200, listBody([D1])) });
+  btn(rowOf(r, 1), 'Sửa').click(); await wait();
+  r.get('vch-f-audience').value = 'vip';
+  r.get('vch-form').fire('change', { target: r.get('vch-f-audience') });
+  submit(r); await wait();
+  eq('form gửi đối tượng lạ -> lỗi dưới ô đối tượng, không gọi API', [fieldErr(r, 'audience'), writes(r).length], ['Chọn đối tượng áp dụng', 0]);
 
   const NAV = [...html.matchAll(/<button type="button" class="adm-nav-item[^"]*" data-nav="([a-z]+)"(?: data-perm="([a-z_:|]+)")?/g)].map(m => [m[1], m[2] || null]);
   function setupAdmin(me) {

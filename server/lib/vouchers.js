@@ -1,6 +1,7 @@
 'use strict';
 
 const { getPool, sql } = require('../db');
+const { isSegment } = require('./customer-segments');
 
 const CODE_RE = /^[A-Z0-9]{3,30}$/;
 const COLUMNS = 'id, code, label, percent_off, max_discount, min_subtotal, audience, min_items, max_items, '
@@ -104,6 +105,10 @@ function needsCustomerHistory(v) {
   return !!v && (v.audience === 'new' || v.audience === 'returning');
 }
 
+function needsSegment(v) {
+  return !!v && isSegment(v.audience);
+}
+
 function needsUsage(v) {
   return !!v && (v.usageLimit != null || v.perCustomerLimit != null);
 }
@@ -129,6 +134,7 @@ function checkEligibility(v, ctx) {
   if (subtotal <= 0 || itemCount <= 0) return { ok: false, reason: 'EMPTY_CART' };
   if (v.audience === 'new' && !isFirstTime) return { ok: false, reason: 'NOT_FIRST_ORDER' };
   if (v.audience === 'returning' && isFirstTime) return { ok: false, reason: 'RETURNING_ONLY' };
+  if (needsSegment(v) && c.segment !== v.audience) return { ok: false, reason: 'NOT_ELIGIBLE' };
   if (v.minItems != null && itemCount < v.minItems) return { ok: false, reason: 'TOO_FEW_ITEMS', limit: v.minItems };
   if (v.maxItems != null && itemCount > v.maxItems) return { ok: false, reason: 'TOO_MANY_ITEMS', limit: v.maxItems };
   if (subtotal < v.minSubtotal) {
@@ -151,6 +157,7 @@ module.exports = {
   usageCountsByVoucher,
   isFirstTimeCustomer,
   needsCustomerHistory,
+  needsSegment,
   needsUsage,
   calcDiscount,
   checkEligibility,

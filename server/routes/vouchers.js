@@ -5,8 +5,9 @@ const { verifyFirebaseToken } = require('../middleware/auth');
 const { buildUserActionLimiter } = require('../middleware/security');
 const {
   findByCode, listActive, usageCounts, usageCountsByVoucher, calcDiscount, isFirstTimeCustomer,
-  needsCustomerHistory, needsUsage, checkEligibility,
+  needsCustomerHistory, needsSegment, needsUsage, checkEligibility,
 } = require('../lib/vouchers');
+const { segmentOfCustomer } = require('../lib/customer-segments');
 const { holdKey, issue, applyHold, HOLD_MS } = require('../lib/voucher-hold');
 
 const { priceCart } = require('../lib/cart-pricing');
@@ -25,6 +26,7 @@ const FAIL_MESSAGE = {
   MIN_SUBTOTAL:    (c) => `Đơn hàng cần thêm ${vnd(c.missing)}₫ để áp dụng mã`,
   USAGE_LIMIT:     'Mã giảm giá đã hết lượt sử dụng',
   CUSTOMER_LIMIT:  (c) => `Bạn đã dùng mã này đủ ${c.limit} lần`,
+  NOT_ELIGIBLE:    'Bạn chưa đủ điều kiện dùng mã này',
 };
 
 function fail(check) {
@@ -57,7 +59,7 @@ function toAvailable(voucher, ctx) {
     maxDiscount: voucher.maxDiscount,
     minItems: voucher.minItems,
     maxItems: voucher.maxItems,
-    audience: voucher.audience,
+    audience: needsSegment(voucher) ? null : voucher.audience,
     eligible: check.ok,
     reason: check.ok ? null : check.reason,
     missing: check.ok ? null : missingOf(check, ctx.itemCount),
@@ -94,10 +96,11 @@ router.get('/available', availableLimiter, async (req, res) => {
     const now = await sqlNow(pool);
     const { subtotal, itemCount } = await cartTotals(pool, uid, req.get('X-Price-Hold-Token'), now);
     const isFirstTime = active.some(needsCustomerHistory) ? await isFirstTimeCustomer(uid, pool) : false;
+    const segment = active.some(needsSegment) ? await segmentOfCustomer(pool, uid) : null;
     const usage = await usageCountsByVoucher(pool, active.filter(needsUsage).map(v => v.id), uid);
     const vouchers = active.map(v => {
       const used = usage.get(v.id) || NO_USAGE;
-      return toAvailable(v, { subtotal, itemCount, isFirstTime, usedTotal: used.total, usedByUser: used.byUser });
+      return toAvailable(v, { subtotal, itemCount, isFirstTime, segment, usedTotal: used.total, usedByUser: used.byUser });
     }).sort(byAvailability);
     return res.json({ vouchers });
   } catch (err) {
@@ -133,9 +136,10 @@ router.post('/validate', validateLimiter, async (req, res) => {
 
     const { subtotal, itemCount } = await cartTotals(pool, uid, body.priceHoldToken, now);
     const isFirstTime = needsCustomerHistory(voucher) ? await isFirstTimeCustomer(uid, pool) : false;
+    const segment = needsSegment(voucher) ? await segmentOfCustomer(pool, uid) : null;
     const used = needsUsage(voucher) ? await usageCounts(pool, voucher.id, uid) : { total: 0, byUser: 0 };
     const check = checkEligibility(voucher, {
-      subtotal, itemCount, isFirstTime, usedTotal: used.total, usedByUser: used.byUser,
+      subtotal, itemCount, isFirstTime, segment, usedTotal: used.total, usedByUser: used.byUser,
     });
     if (!check.ok) {
       console.warn('[vouchers] validate FAIL %s uid=%s code=%s items=%s', check.reason, uid, voucher.code, itemCount);

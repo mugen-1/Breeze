@@ -17,7 +17,7 @@ const TEST20 = {
   id: 50, code: 'TEST20', label: 'Giảm 20%', percent_off: 20, max_discount: null, min_subtotal: 0, audience: 'all',
   min_items: null, max_items: null, usage_limit: null, per_customer_limit: null, is_default: false, is_active: true,
 };
-let db, actor, clock, voucherReads, usageReads, warnings;
+let db, actor, clock, voucherReads, usageReads, warnings, segmentReads;
 
 class Transaction {
   async begin() { this.data = clone(db); }
@@ -42,6 +42,10 @@ class Request {
       assert.match(q, /status <> 'cancelled'/);
       const live = d.orders.filter(o => o.voucher_id === p.id && o.status !== 'cancelled');
       return rs([{ total: live.length, byUser: p.uid == null ? 0 : live.filter(o => o.user_id === p.uid).length }]);
+    }
+    if (q === "SELECT COUNT(*) AS c FROM dbo.orders WHERE user_id = @uid AND status = 'completed';") {
+      segmentReads.push({ uid: p.uid, inTx, tx: this.tx });
+      return rs([{ c: d.orders.filter(o => o.user_id === p.uid && o.status === 'completed').length }]);
     }
     if (q.startsWith("SELECT COUNT(*) AS c FROM dbo.orders WHERE user_id = @uid AND status <> 'cancelled'")) {
       return rs([{ c: d.orders.filter(o => o.user_id === p.uid && o.status !== 'cancelled').length }]);
@@ -126,7 +130,7 @@ beforeEach(() => {
     cart: [{ user_id: 3, product_id: 5, variant_id: 50, quantity: 2 }, { user_id: 3, product_id: 6, variant_id: 60, quantity: 1 },
       { user_id: 4, product_id: 5, variant_id: 50, quantity: 1 }],
   };
-  actor = CUSTOMER; clock = NOW; voucherReads = []; usageReads = []; warnings = [];
+  actor = CUSTOMER; clock = NOW; voucherReads = []; usageReads = []; warnings = []; segmentReads = [];
 });
 const call = async (path, body) => {
   const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
@@ -363,4 +367,108 @@ test('3 mã mặc định giữ hành vi cũ khi đặt đơn: khách cũ 3 sả
   db.cart.push({ user_id: 3, product_id: 6, variant_id: 60, quantity: 1 });
   r = await checkout({ voucherCode: 'GIAMGIALANDAU' });
   assert.equal(r.body.voucherDropped, true);
+});
+
+const SEGMENT_NAMES = /walkin|occasional|loyal|vãng lai|không thường xuyên|thân thiết/i;
+const SEGMENTED = { ...TEST20, label: 'Ưu đãi riêng' };
+function addSegmentVouchers() {
+  db.vouchers.push({ ...SEGMENTED, id: 61, code: 'NHOMA10', percent_off: 10, audience: 'walkin' },
+    { ...SEGMENTED, id: 62, code: 'NHOMB15', percent_off: 15, audience: 'occasional' },
+    { ...SEGMENTED, id: 63, code: 'NHOMC20', percent_off: 20, audience: 'loyal' });
+}
+const completedOrders = (n, userId = 3) => {
+  for (let i = 0; i < n; i++) pastOrder({ user_id: userId, voucher_id: null, status: 'completed' });
+};
+const OWN = { 0: 'NHOMA10', 2: 'NHOMA10', 3: 'NHOMB15', 7: 'NHOMB15', 8: 'NHOMC20' };
+
+test('validate voucher theo nhóm: chỉ đúng nhóm hợp lệ, ngoài nhóm NOT_ELIGIBLE với thông báo chung, body không có tên nhóm', async () => {
+  addSegmentVouchers();
+  for (const [count, own] of Object.entries(OWN)) {
+    db.orders = [];
+    completedOrders(Number(count));
+    for (const code of ['NHOMA10', 'NHOMB15', 'NHOMC20']) {
+      const r = await validate({ code });
+      assert.equal(r.status, 200);
+      if (code === own) {
+        assert.equal(r.body.valid, true, count + ' ' + code);
+        assert.equal(typeof r.body.voucherHoldToken, 'string');
+      } else {
+        assert.deepEqual(r.body, { valid: false, reason: 'NOT_ELIGIBLE', message: 'Bạn chưa đủ điều kiện dùng mã này' }, count + ' ' + code);
+      }
+      assert.doesNotMatch(JSON.stringify(r.body), SEGMENT_NAMES);
+      if (r.body.voucherHoldToken) {
+        assert.doesNotMatch(Buffer.from(r.body.voucherHoldToken.split('.')[0], 'base64url').toString(), SEGMENT_NAMES);
+      }
+    }
+  }
+  assert.ok(segmentReads.every(x => x.inTx === false && x.uid === 3));
+  assert.ok(warnings.every(w => !SEGMENT_NAMES.test(w)), warnings.join('\n'));
+});
+
+test('validate: mã all / new / returning không đọc nhóm khách', async () => {
+  addSegmentVouchers();
+  for (const code of ['TEST20', 'GIAMGIALANDAU', 'GIAMGIA5']) await validate({ code });
+  assert.deepEqual(segmentReads, []);
+  await validate({ code: 'NHOMA10' });
+  assert.equal(segmentReads.length, 1);
+});
+
+test('vé voucher theo nhóm: dùng lại được trong 10 phút dù khách đã đổi nhóm; hết hạn thì kiểm lại', async () => {
+  addSegmentVouchers();
+  completedOrders(2);
+  const first = await validate({ code: 'NHOMA10' });
+  assert.equal(first.body.valid, true);
+  const token = first.body.voucherHoldToken;
+  completedOrders(1);
+  clock = new Date(NOW.getTime() + 9 * MIN);
+  const reads = segmentReads.length;
+  const again = await validate({ code: 'NHOMA10', voucherHoldToken: token });
+  assert.deepEqual([again.body.valid, again.body.voucherHoldToken], [true, token]);
+  assert.equal(segmentReads.length, reads, 'vé còn hạn không cần đọc nhóm');
+  const placed = await checkout({ voucherCode: 'NHOMA10', voucherHoldToken: token });
+  assert.deepEqual([placed.status, placed.body.voucherDropped, db.orders.at(-1).DiscountAmount], [201, false, 25000]);
+  db.cart.push({ user_id: 3, product_id: 6, variant_id: 60, quantity: 1 });
+  clock = new Date(NOW.getTime() + 10 * MIN);
+  assert.deepEqual((await validate({ code: 'NHOMA10', voucherHoldToken: token })).body.reason, 'NOT_ELIGIBLE');
+  const late = await checkout({ voucherCode: 'NHOMA10', voucherHoldToken: token });
+  assert.deepEqual([late.body.voucherDropped, db.orders.at(-1).DiscountAmount], [true, 0]);
+  assert.ok(warnings.some(w => w.includes('hold IGNORED EXPIRED')));
+});
+
+test('vé voucher theo nhóm của khách khác bị từ chối, kiểm theo nhóm của chính khách', async () => {
+  addSegmentVouchers();
+  completedOrders(8, 4);
+  actor = OTHER;
+  const theirs = (await validate({ code: 'NHOMC20' })).body.voucherHoldToken;
+  assert.equal(typeof theirs, 'string');
+  actor = CUSTOMER;
+  const r = await validate({ code: 'NHOMC20', voucherHoldToken: theirs });
+  assert.equal(r.body.reason, 'NOT_ELIGIBLE');
+  const placed = await checkout({ voucherCode: 'NHOMC20', voucherHoldToken: theirs });
+  assert.deepEqual([placed.body.voucherDropped, db.orders.at(-1).DiscountAmount], [true, 0]);
+  assert.ok(warnings.some(w => w.includes('UID_MISMATCH')));
+});
+
+test('đặt đơn voucher theo nhóm: đúng nhóm được giảm, ngoài nhóm voucherDropped và không giảm; nhóm đọc trong transaction của đơn', async () => {
+  addSegmentVouchers();
+  completedOrders(3);
+  const refill = () => db.cart.push({ user_id: 3, product_id: 5, variant_id: 50, quantity: 2 }, { user_id: 3, product_id: 6, variant_id: 60, quantity: 1 });
+  const ok = await checkout({ voucherCode: 'NHOMB15' });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  const order = db.orders.at(-1);
+  assert.deepEqual([ok.body.voucherDropped, order.voucher_id, order.VoucherCode, order.DiscountAmount], [false, 62, 'NHOMB15', 37500]);
+  assert.equal(segmentReads.length, 1);
+  assert.equal(segmentReads[0].inTx, true);
+  assert.ok(segmentReads[0].tx instanceof Transaction);
+  for (const code of ['NHOMA10', 'NHOMC20']) {
+    refill();
+    const r = await checkout({ voucherCode: code });
+    assert.equal(r.status, 201);
+    const o = db.orders.at(-1);
+    assert.deepEqual([r.body.voucherDropped, o.voucher_id, o.VoucherCode, o.DiscountAmount], [true, null, null, 0], code);
+    assert.doesNotMatch(JSON.stringify(r.body), SEGMENT_NAMES);
+  }
+  assert.ok(segmentReads.every(x => x.inTx));
+  assert.ok(warnings.some(w => w.includes('voucher DROPPED NOT_ELIGIBLE')));
+  assert.ok(warnings.every(w => !SEGMENT_NAMES.test(w)), warnings.join('\n'));
 });

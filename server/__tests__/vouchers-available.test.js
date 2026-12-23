@@ -34,6 +34,9 @@ class Request {
         return { voucher_id: id, total: live.length, byUser: live.filter(o => o.user_id === p.uid).length };
       }).filter(r => r.total));
     }
+    if (q === "SELECT COUNT(*) AS c FROM dbo.orders WHERE user_id = @uid AND status = 'completed';") {
+      return rs([{ c: db.orders.filter(o => o.user_id === p.uid && o.status === 'completed').length }]);
+    }
     if (q.startsWith('SELECT COUNT(*) AS c FROM dbo.orders WHERE user_id = @uid')) {
       return rs([{ c: db.orders.filter(o => o.user_id === p.uid && o.status !== 'cancelled').length }]);
     }
@@ -241,4 +244,58 @@ test('giới hạn riêng 60 lần / phút / người, không chung bộ đếm 
   assert.equal((await request('/available')).status, 200, 'khách khác không bị ảnh hưởng');
   for (let i = 0; i < 21; i++) await validate();
   assert.equal((await request('/available')).status, 200, 'hết lượt validate vẫn tải được danh sách');
+});
+
+const SEGMENT_NAMES = /walkin|occasional|loyal|vãng lai|không thường xuyên|thân thiết/i;
+const COMPLETED_SQL = "SELECT COUNT(*) AS c FROM dbo.orders WHERE user_id = @uid AND status = 'completed';";
+const completed = n => { for (let i = 0; i < n; i++) past({ status: 'completed' }); };
+const segmentVouchers = () => [row(61, 'NHOMA10', { percent_off: 10, audience: 'walkin' }),
+  row(62, 'NHOMB15', { percent_off: 15, audience: 'occasional' }), row(63, 'NHOMC20', { percent_off: 20, audience: 'loyal' })];
+
+test('voucher theo nhóm: mỗi khách chỉ dùng được mã của đúng nhóm, mã khác vẫn hiện với eligible = false', async () => {
+  for (const [count, own] of [[0, 'NHOMA10'], [2, 'NHOMA10'], [3, 'NHOMB15'], [7, 'NHOMB15'], [8, 'NHOMC20']]) {
+    uid += 1; cart(3);
+    db = { ...db, orders: [], vouchers: segmentVouchers() };
+    completed(count);
+    const r = await request('/available');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.vouchers.map(v => [v.code, v.eligible, v.reason]).sort(),
+      ['NHOMA10', 'NHOMB15', 'NHOMC20'].map(code => code === own ? [code, true, null] : [code, false, 'NOT_ELIGIBLE']), String(count));
+    for (const v of r.body.vouchers) {
+      assert.deepEqual(Object.keys(v).sort(), FIELDS);
+      assert.equal(v.audience, null);
+      assert.equal(v.missing, null);
+      assert.equal(v.estimatedDiscount, v.eligible ? Math.round(300000 * v.percentOff / 100) : null);
+    }
+    assert.doesNotMatch(JSON.stringify(r.body), SEGMENT_NAMES);
+  }
+});
+
+test('voucher theo nhóm: chỉ đếm đơn completed, đơn ở trạng thái khác không tính', async () => {
+  db.vouchers = segmentVouchers();
+  completed(2);
+  for (const status of ['pending', 'confirmed', 'processing', 'shipping', 'paid', 'shipped', 'cancelled']) past({ status });
+  const eligible = (await list()).filter(v => v.eligible).map(v => v.code);
+  assert.deepEqual(eligible, ['NHOMA10']);
+  db.orders.find(o => o.status === 'shipping').status = 'completed';
+  assert.deepEqual((await list()).filter(v => v.eligible).map(v => v.code), ['NHOMB15']);
+});
+
+test('voucher theo nhóm: đọc nhóm đúng một lần mỗi request, không có voucher nhóm đang bật thì không đọc', async () => {
+  db.vouchers = segmentVouchers();
+  await list();
+  assert.equal(queries.filter(q => q === COMPLETED_SQL).length, 1);
+  queries = [];
+  db.vouchers = [row(50, 'TEST20', { percent_off: 20 }), row(51, 'MOI15', { audience: 'new' }), row(52, 'CU10', { audience: 'returning' }),
+    row(63, 'NHOMC20', { audience: 'loyal', is_active: false })];
+  await list();
+  assert.equal(queries.filter(q => q === COMPLETED_SQL).length, 0);
+  assert.equal(queries.filter(q => q.includes("status = 'completed'")).length, 0);
+});
+
+test('voucher theo nhóm nằm chung với all / new / returning: mã cũ giữ nguyên audience và lý do', async () => {
+  db.vouchers = [...segmentVouchers(), row(51, 'MOI15', { percent_off: 15, audience: 'new' }), row(52, 'CU10', { percent_off: 10, audience: 'returning' })];
+  const byCode = Object.fromEntries((await list()).map(v => [v.code, [v.audience, v.eligible, v.reason]]));
+  assert.deepEqual(byCode, { NHOMA10: [null, true, null], NHOMB15: [null, false, 'NOT_ELIGIBLE'], NHOMC20: [null, false, 'NOT_ELIGIBLE'],
+    MOI15: ['new', true, null], CU10: ['returning', false, 'RETURNING_ONLY'] });
 });

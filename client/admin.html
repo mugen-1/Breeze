@@ -569,17 +569,26 @@
 
         <!-- Người dùng (chỉ xem) -->
         <section id="view-users" style="display:none;">
-            <h1 class="adm-page-title" tabindex="-1" data-i18n="adm.users">Người dùng</h1>
+            <h1 class="adm-page-title" tabindex="-1" id="admin-users-title" data-i18n="adm.users">Người dùng</h1>
             <div class="adm-section-head">
                 <h2><span data-i18n="adm.usersList">Danh sách người dùng</span> <span class="adm-count" id="user-count"></span></h2>
+                <div class="adm-toolbar">
+                    <label for="user-segment" data-i18n="adm.userSegment">Nhóm khách</label>
+                    <select id="user-segment" class="status-sel">
+                        <option value="" data-i18n="adm.userSegmentAll">Tất cả</option>
+                        <option value="walkin" data-i18n="admVch.aud.walkin">Khách vãng lai</option>
+                        <option value="occasional" data-i18n="admVch.aud.occasional">Khách đến không thường xuyên</option>
+                        <option value="loyal" data-i18n="admVch.aud.loyal">Khách hàng thân thiết</option>
+                    </select>
+                </div>
             </div>
-            <div class="adm-table-wrap">
+            <div class="adm-table-wrap" tabindex="0" role="region" aria-labelledby="admin-users-title">
                 <table class="adm-table">
                     <thead><tr>
-                        <th data-i18n="adm.thEmail">Email</th><th data-i18n="adm.thName">Tên</th><th data-i18n="adm.thRole">Vai trò</th><th data-i18n="adm.thCreated">Ngày tạo</th><th data-i18n="adm.thLastLogin">Đăng nhập gần nhất</th><th data-i18n="adm.thBl">Blacklist</th><th data-i18n="adm.thActions">Thao tác</th>
+                        <th data-i18n="adm.thEmail">Email</th><th data-i18n="adm.thName">Tên</th><th data-i18n="adm.thRole">Vai trò</th><th data-i18n="adm.thSegment">Nhóm</th><th class="num" data-i18n="adm.thCompletedOrders">Đơn hoàn tất</th><th class="num" data-i18n="adm.thTotalSpent">Tổng chi tiêu</th><th data-i18n="adm.thCreated">Ngày tạo</th><th data-i18n="adm.thLastLogin">Đăng nhập gần nhất</th><th data-i18n="adm.thBl">Blacklist</th><th data-i18n="adm.thActions">Thao tác</th>
                     </tr></thead>
                     <tbody id="user-body">
-                        <tr><td colspan="7" class="adm-loading" data-i18n="com.loading">Đang tải…</td></tr>
+                        <tr><td colspan="10" class="adm-loading" data-i18n="com.loading">Đang tải…</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -1135,6 +1144,9 @@
                             <option value="all" data-i18n="admVch.aud.all">Mọi khách</option>
                             <option value="new" data-i18n="admVch.aud.new">Khách mới</option>
                             <option value="returning" data-i18n="admVch.aud.returning">Khách đã mua</option>
+                            <option value="walkin" data-i18n="admVch.aud.walkin">Khách vãng lai</option>
+                            <option value="occasional" data-i18n="admVch.aud.occasional">Khách đến không thường xuyên</option>
+                            <option value="loyal" data-i18n="admVch.aud.loyal">Khách hàng thân thiết</option>
                         </select>
                         <p class="sup-field-err" id="vch-e-audience" hidden></p>
                     </div>

@@ -70,7 +70,7 @@ class Request {
     if (/\bdbo\.notifications\b/.test(q)) {
       assert.ok(this.tx, 'thông báo phải ghi trong transaction');
       if (failNotify) throw new Error('thông báo giả lỗi');
-      const out = fakeNotifications.handle(q, p, { rows: d.notifications, users: d.users });
+      const out = fakeNotifications.handle(q, p, { rows: d.notifications, users: d.users, orders: d.orders });
       assert.ok(out, 'câu SQL thông báo lạ: ' + q);
       return out;
     }
@@ -621,4 +621,75 @@ test('customer: mọi route -> 403 ở cổng chung, không chạm SQL', async (
     assert.deepEqual([r.status, r.body.message], [403, 'Chỉ tài khoản quản trị mới được phép thao tác này'], method + path);
   }
   assert.deepEqual([routeSql, db.audit.length], [[], 0]);
+});
+
+const SEGMENT_NAMES = /walkin|occasional|loyal|vãng lai|không thường xuyên|thân thiết/i;
+function seedCompleted() {
+  let id = 500;
+  const add = (userId, status, n) => { for (let i = 0; i < n; i++) db.orders.push({ id: id++, user_id: userId, voucher_id: null, status, VoucherCode: null, DiscountAmount: 0, total_amount: 1000 }); };
+  add(7, 'completed', 8);
+  add(3, 'completed', 3);
+  for (const status of ['pending', 'confirmed', 'processing', 'shipping', 'paid', 'shipped', 'cancelled']) add(8, status, 1);
+  add(8, 'completed', 2);
+  add(1, 'completed', 9);
+  add(2, 'completed', 9);
+}
+
+test('POST / audience là nhóm: chỉ khách đúng nhóm nhận voucher_new, admin / staff không nhận, notified_customers đúng số người nhận', async () => {
+  seedCompleted();
+  const expected = { walkin: [8], occasional: [3], loyal: [7] };
+  let n = 0;
+  for (const [audience, ids] of Object.entries(expected)) {
+    db.notifications = []; db.audit = []; published = []; routeSql = [];
+    const code = 'NHOM' + (++n) + '10';
+    const r = await call('POST', '', { code, label: 'Ưu đãi riêng', percent_off: 10, audience });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.voucher.audience, audience, 'API admin trả đúng audience');
+    assert.deepEqual(noticesOf().map(x => x.userId), ids, audience);
+    assert.deepEqual(noticesOf().map(x => x.data), ids.map(() => ({ code, percentOff: 10, maxDiscount: null })));
+    assert.doesNotMatch(JSON.stringify(noticesOf()), SEGMENT_NAMES);
+    const writes = notifyWrites();
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].tx, true);
+    assert.match(writes[0].q, / = @segment;$/);
+    const log = oneLog('VOUCHER_CREATE', r.body.voucher.id);
+    assert.equal(log.after.notified_customers, ids.length);
+    assert.equal(log.after.audience, audience);
+    assert.deepEqual(published, ids);
+  }
+});
+
+test('POST / audience all / new / returning: mọi khách đều nhận như cũ, câu SQL không lọc nhóm', async () => {
+  seedCompleted();
+  let n = 0;
+  for (const audience of ['all', 'new', 'returning']) {
+    db.notifications = []; db.audit = []; routeSql = [];
+    const r = await call('POST', '', { code: 'MOI' + (++n) + '10', label: 'Cho mọi khách', percent_off: 10, audience });
+    assert.equal(r.status, 201);
+    assert.deepEqual(noticesOf().map(x => x.userId), CUSTOMER_IDS, audience);
+    assert.match(notifyWrites()[0].q, /FROM dbo\.users u WHERE u\.role = @role;$/);
+    assert.equal(oneLog('VOUCHER_CREATE', r.body.voucher.id).after.notified_customers, 3);
+  }
+});
+
+test('voucher theo nhóm: sửa audience, ngưng, bật lại không gửi lại thông báo', async () => {
+  seedCompleted();
+  assert.equal((await call('POST', '', { code: 'NHOMSUA', label: 'Sửa', percent_off: 5, audience: 'loyal' })).status, 201);
+  const before = clone(db.notifications);
+  assert.deepEqual(before.map(x => x.user_id), [7]);
+  routeSql = []; published = [];
+  for (const [method, path, body] of [['PUT', '/10', { audience: 'walkin' }], ['PUT', '/10', { audience: 'all' }],
+    ['PATCH', '/10/status', { is_active: false }], ['PATCH', '/10/status', { is_active: true }]]) {
+    assert.equal((await call(method, path, body)).status, 200, method + ' ' + JSON.stringify(body));
+    assert.deepEqual([db.notifications, notifyWrites(), published], [before, [], []]);
+  }
+});
+
+test('POST /: audience sai -> 400 field audience, thông báo liệt kê đủ 6 giá trị, không mở transaction', async () => {
+  for (const audience of ['vip', 'LOYAL', '']) {
+    const r = await call('POST', '', { code: 'SAI01', label: 'Sai', percent_off: 5, audience });
+    expectInvalid(r, 'audience');
+    assert.equal(r.body.message, 'Đối tượng áp dụng phải là all, new, returning, walkin, occasional hoặc loyal');
+  }
+  assert.deepEqual([events, routeSql], [[], []]);
 });

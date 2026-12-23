@@ -5,6 +5,7 @@ const { can } = require('./permissions');
 const { ALL_STATUSES } = require('./order-state');
 const { STEPS } = require('./shipping-state');
 const { hub } = require('./notification-events');
+const { isSegment, segmentCase } = require('./customer-segments');
 
 const TYPES = Object.freeze(['order_status', 'order_shipping', 'review_new', 'voucher_new', 'back_in_stock']);
 const CUSTOMER_TYPES = Object.freeze(['order_status', 'order_shipping', 'voucher_new', 'back_in_stock']);
@@ -15,6 +16,7 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const BIGINT_MAX = 9223372036854775807n;
 const INT_MAX = 2147483647;
+const SEGMENT_OF_COMPLETED = segmentCase('c.completed');
 
 class NotificationError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -188,20 +190,29 @@ async function createForReviewers(tx, { refId, data } = {}) {
   return { userIds };
 }
 
-async function createForCustomers(tx, { refId, data } = {}) {
+async function createForCustomers(tx, { refId, data, segment } = {}) {
   const type = 'voucher_new';
   const json = serialize(type, data);
   const ref = checkRef(refId);
-  const result = await new sql.Request(tx)
+  if (segment !== undefined && !isSegment(segment)) throw new TypeError('Nhóm khách không hợp lệ');
+  const request = new sql.Request(tx)
     .input('type', sql.VarChar(30), type)
     .input('ref', sql.BigInt, ref)
     .input('data', sql.NVarChar(MAX_DATA_LENGTH), json)
-    .input('role', sql.VarChar(20), 'customer')
-    .query(`INSERT INTO dbo.notifications (user_id, type, ref_id, data)
+    .input('role', sql.VarChar(20), 'customer');
+  if (segment !== undefined) request.input('segment', sql.VarChar(10), segment);
+  const result = await request.query(segment === undefined
+    ? `INSERT INTO dbo.notifications (user_id, type, ref_id, data)
       OUTPUT INSERTED.user_id
       SELECT u.id, @type, @ref, @data
       FROM dbo.users u
-      WHERE u.role = @role;`);
+      WHERE u.role = @role;`
+    : `INSERT INTO dbo.notifications (user_id, type, ref_id, data)
+      OUTPUT INSERTED.user_id
+      SELECT u.id, @type, @ref, @data
+      FROM dbo.users u
+      CROSS APPLY (SELECT COUNT(*) AS completed FROM dbo.orders o WHERE o.user_id = u.id AND o.status = 'completed') c
+      WHERE u.role = @role AND ${SEGMENT_OF_COMPLETED} = @segment;`);
   const userIds = result.recordset.map(row => row.user_id);
   if (userIds.length) publishAfterCommit(tx, userIds);
   return { userIds };

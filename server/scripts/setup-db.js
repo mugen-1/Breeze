@@ -184,6 +184,8 @@ const STEPS = [
     desc: 'CK_support_messages_system: tin chờ first_wait nhận câu cũ hoặc câu mới; không sửa dữ liệu' },
   { type: 'sql', file: 'db/migrations/034_wishlists.sql',
     desc: 'Thả tim theo biến thể (wishlists) + loại thông báo back_in_stock; không sửa dữ liệu' },
+  { type: 'sql', file: 'db/migrations/035_voucher_segments.sql',
+    desc: 'CK_vouchers_audience nhận thêm nhóm khách walkin, occasional, loyal; không sửa dữ liệu' },
 ];
 
 if (FRESH) {
@@ -205,7 +207,7 @@ let done = 0, skipped = 0;
 
 for (let idx = 0; idx < STEPS.length; idx++) {
   const step = STEPS[idx];
-  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032|033|034)_/.test(step.file)) {
+  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032|033|034|035)_/.test(step.file)) {
     skipped++;
     continue;
   }

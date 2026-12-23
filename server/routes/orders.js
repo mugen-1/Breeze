@@ -21,8 +21,9 @@ const { placeOrder, statusChange } = require('../lib/order-audit');
 const { METHODS, validateShipping, grandTotal } = require('../config/shipping');
 const { sellableVariant, SIZE_CONFIGURED_SQL, COLOR_CONFIGURED_SQL } = require('../lib/size-variants');
 const {
-  findByCode, usageCounts, calcDiscount, isFirstTimeCustomer, needsCustomerHistory, needsUsage, checkEligibility,
+  findByCode, usageCounts, calcDiscount, isFirstTimeCustomer, needsCustomerHistory, needsSegment, needsUsage, checkEligibility,
 } = require('../lib/vouchers');
+const { segmentOfCustomer } = require('../lib/customer-segments');
 const { holdKey, applyHold } = require('../lib/voucher-hold');
 
 const { PRICE_COLS, PRICE_FROM, priceLines, resolveHold } = require('../lib/cart-pricing');
@@ -221,9 +222,10 @@ router.post('/', async (req, res) => {
       let check = { ok: false, reason: 'NOT_FOUND' };
       if (voucher) {
         const isFirstTime = needsCustomerHistory(voucher) ? await isFirstTimeCustomer(req.user.id, tx) : false;
+        const segment = needsSegment(voucher) ? await segmentOfCustomer(tx, req.user.id) : null;
         const used = needsUsage(voucher) ? await usageCounts(tx, voucher.id, req.user.id) : { total: 0, byUser: 0 };
         check = checkEligibility(voucher, {
-          subtotal: totalAmount, itemCount, isFirstTime, usedTotal: used.total, usedByUser: used.byUser,
+          subtotal: totalAmount, itemCount, isFirstTime, segment, usedTotal: used.total, usedByUser: used.byUser,
         });
       }
       if (check.ok) {

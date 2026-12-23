@@ -294,3 +294,64 @@ test('nguồn là transaction cũng tạo request qua source.request()', async (
   await V.isFirstTimeCustomer(1, tx);
   assert.equal(tx.calls.length, 3);
 });
+
+test('needsSegment: true chỉ với 3 nhóm khách', () => {
+  for (const audience of ['walkin', 'occasional', 'loyal']) assert.equal(V.needsSegment(voucher({ audience })), true, audience);
+  for (const audience of ['all', 'new', 'returning', 'LOYAL', '', undefined]) assert.equal(V.needsSegment(voucher({ audience })), false, String(audience));
+  assert.equal(V.needsSegment(null), false);
+  assert.equal(V.needsCustomerHistory(voucher({ audience: 'loyal' })), false);
+});
+
+test('checkEligibility theo nhóm: 3 nhóm khách x 3 loại voucher nhóm, chỉ đúng nhóm được dùng', () => {
+  const ctx = { subtotal: 500000, itemCount: 3, isFirstTime: false };
+  const segments = ['walkin', 'occasional', 'loyal'];
+  for (const audience of segments) {
+    for (const segment of segments) {
+      const expected = audience === segment ? { ok: true } : { ok: false, reason: 'NOT_ELIGIBLE' };
+      assert.deepEqual(V.checkEligibility(voucher({ audience }), { ...ctx, segment }), expected, `${audience} / ${segment}`);
+    }
+  }
+});
+
+test('checkEligibility theo nhóm: thiếu hoặc sai segment bị từ chối, kể cả khách mới', () => {
+  const ctx = { subtotal: 500000, itemCount: 3 };
+  for (const audience of ['walkin', 'occasional', 'loyal']) {
+    for (const segment of [undefined, null, '', 'LOYAL', 'all', 3]) {
+      assert.deepEqual(V.checkEligibility(voucher({ audience }), { ...ctx, segment }), { ok: false, reason: 'NOT_ELIGIBLE' },
+        `${audience} / ${String(segment)}`);
+    }
+    assert.deepEqual(V.checkEligibility(voucher({ audience }), { ...ctx, isFirstTime: true }), { ok: false, reason: 'NOT_ELIGIBLE' });
+    assert.deepEqual(V.checkEligibility(voucher({ audience }), undefined), { ok: false, reason: 'EMPTY_CART' });
+  }
+});
+
+test('checkEligibility theo nhóm: kiểm nhóm trước số sản phẩm, sau giỏ trống và trạng thái', () => {
+  const ctx = { subtotal: 500000, itemCount: 3, segment: 'walkin' };
+  const v = over => voucher({ audience: 'loyal', ...over });
+  assert.deepEqual(V.checkEligibility(v({ minItems: 9 }), ctx), { ok: false, reason: 'NOT_ELIGIBLE' });
+  assert.deepEqual(V.checkEligibility(v({ maxItems: 1 }), ctx), { ok: false, reason: 'NOT_ELIGIBLE' });
+  assert.deepEqual(V.checkEligibility(v({ minSubtotal: 900000 }), ctx), { ok: false, reason: 'NOT_ELIGIBLE' });
+  assert.deepEqual(V.checkEligibility(v({ usageLimit: 1 }), { ...ctx, usedTotal: 1 }), { ok: false, reason: 'NOT_ELIGIBLE' });
+  assert.deepEqual(V.checkEligibility(v({ isActive: false }), ctx), { ok: false, reason: 'INACTIVE' });
+  assert.deepEqual(V.checkEligibility(v(), { ...ctx, itemCount: 0 }), { ok: false, reason: 'EMPTY_CART' });
+  const own = { ...ctx, segment: 'loyal' };
+  assert.deepEqual(V.checkEligibility(v({ minItems: 9 }), own), { ok: false, reason: 'TOO_FEW_ITEMS', limit: 9 });
+  assert.deepEqual(V.checkEligibility(v({ usageLimit: 1 }), { ...own, usedTotal: 1 }), { ok: false, reason: 'USAGE_LIMIT' });
+});
+
+test('checkEligibility: all / new / returning không đổi dù có segment', () => {
+  const base = { subtotal: 500000, itemCount: 3 };
+  for (const segment of [undefined, 'walkin', 'occasional', 'loyal']) {
+    for (const isFirstTime of [true, false]) {
+      const ctx = { ...base, isFirstTime, segment };
+      const name = `${String(segment)} / ${isFirstTime}`;
+      assert.deepEqual(V.checkEligibility(voucher({ audience: 'all' }), ctx), { ok: true }, 'all ' + name);
+      assert.deepEqual(V.checkEligibility(voucher({ audience: 'new' }), ctx),
+        isFirstTime ? { ok: true } : { ok: false, reason: 'NOT_FIRST_ORDER' }, 'new ' + name);
+      assert.deepEqual(V.checkEligibility(voucher({ audience: 'returning' }), ctx),
+        isFirstTime ? { ok: false, reason: 'RETURNING_ONLY' } : { ok: true }, 'returning ' + name);
+      assert.deepEqual(V.checkEligibility(DEFAULTS.GIAMGIALANDAU, ctx),
+        isFirstTime ? { ok: true } : { ok: false, reason: 'NOT_FIRST_ORDER' }, 'GIAMGIALANDAU ' + name);
+    }
+  }
+});

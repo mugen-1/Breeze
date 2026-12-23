@@ -1,6 +1,7 @@
 'use strict';
 
 const { normalizeCode, isValidCodeFormat } = require('./vouchers');
+const { SEGMENTS } = require('./customer-segments');
 
 class VoucherAdminError extends Error {
   constructor(status, code, message, field, reason) {
@@ -15,7 +16,7 @@ const invalid = (message, field) => new VoucherAdminError(400, 'VOUCHER_INVALID_
 const FIELDS = Object.freeze(['code', 'label', 'percent_off', 'max_discount', 'min_subtotal', 'audience',
   'min_items', 'max_items', 'usage_limit', 'per_customer_limit']);
 const EDITABLE_FIELDS = Object.freeze(FIELDS.filter(f => f !== 'code'));
-const AUDIENCES = Object.freeze(['all', 'new', 'returning']);
+const AUDIENCES = Object.freeze(['all', 'new', 'returning', ...SEGMENTS]);
 const LABEL_MAX = 120;
 
 const LABELS = Object.freeze({ code: 'Mã giảm giá', label: 'Mô tả', percent_off: '% giảm', max_discount: 'Mức giảm tối đa',
@@ -57,7 +58,7 @@ function parseAudience(raw, create) {
     throw invalid('Đối tượng áp dụng không được để trống', 'audience');
   }
   if (typeof raw !== 'string' || !AUDIENCES.includes(raw)) {
-    throw invalid('Đối tượng áp dụng phải là all, new hoặc returning', 'audience');
+    throw invalid(`Đối tượng áp dụng phải là ${AUDIENCES.slice(0, -1).join(', ')} hoặc ${AUDIENCES[AUDIENCES.length - 1]}`, 'audience');
   }
   return raw;
 }

@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const { holdSecret } = require('./price-hold');
-const { normalizeCode, isValidCodeFormat } = require('./vouchers');
+const { normalizeCode, isValidCodeFormat, needsSegment } = require('./vouchers');
 
 const VERSION = 1;
 const HOLD_MS = 10 * 60 * 1000;
@@ -37,7 +37,7 @@ function issue({ uid, voucher, issuedAt }, key) {
       p: voucher.percentOff,
       md: voucher.maxDiscount,
       ms: voucher.minSubtotal,
-      a: voucher.audience,
+      a: needsSegment(voucher) ? 'all' : voucher.audience,
       mi: voucher.minItems,
       ma: voucher.maxItems,
       ul: voucher.usageLimit,

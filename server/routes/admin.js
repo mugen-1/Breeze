@@ -17,6 +17,7 @@ const { verifyFirebaseToken } = require('../middleware/auth');
 const { requireBackOffice, requirePermission } = require('../middleware/requirePermission');
 const { isBackOffice } = require('../lib/roles');
 const { can } = require('../lib/permissions');
+const { SEGMENTS, isSegment, segmentCase } = require('../lib/customer-segments');
 const { ALL_STATUSES, nextStatuses, canTransition, isTargetStatus,
   DELETE_RESTOCK_STATUSES, DELETE_KEEP_STOCK_STATUSES } = require('../lib/order-state');
 const { cancelOrder, restoreOrderStock, CancelError } = require('../lib/cancel-order');
@@ -1305,6 +1306,13 @@ router.get('/statistics', requirePermission('dashboard:read'), async (req, res) 
   }
 });
 
+const USER_STATS_FROM = `FROM dbo.users u
+  CROSS APPLY (SELECT COALESCE(SUM(CASE WHEN o.status = 'completed' THEN 1 ELSE 0 END), 0) AS completed_orders,
+                      COALESCE(SUM(CASE WHEN o.status = 'completed' THEN o.total_amount ELSE 0 END), 0) AS total_spent
+               FROM dbo.orders o WHERE o.user_id = u.id) c`;
+const USER_SEGMENT_SQL = segmentCase('c.completed_orders');
+const USER_SEGMENT_FILTER = `WHERE u.role = 'customer' AND ${USER_SEGMENT_SQL} = @segment`;
+
 // ---- GET /api/admin/users --- danh sách người dùng, phân trang (chỉ xem) ------
 // Giống /api/admin/orders: ?page=&limit= (mặc định 20, tối đa 100). Chỉ đọc.
 router.get('/users', requirePermission('user:read'), async (req, res) => {
@@ -1313,25 +1321,51 @@ router.get('/users', requirePermission('user:read'), async (req, res) => {
   page = Number.isInteger(page) && page > 0 ? page : 1;
   limit = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 20;
   const offset = (page - 1) * limit;
+  const rawSegment = req.query.segment;
+  const segment = rawSegment === undefined || rawSegment === '' ? null : rawSegment;
+  if (segment !== null && !isSegment(segment)) {
+    return res.status(400).json({ status: 'error', message: 'Nhóm khách hàng không hợp lệ' });
+  }
+  const where = segment === null ? '' : USER_SEGMENT_FILTER;
 
   try {
     const pool = await getPool();
-    const countRes = await pool.request().query('SELECT COUNT(*) AS total FROM dbo.users;');
+    const totalRequest = pool.request();
+    if (segment !== null) totalRequest.input('segment', sql.VarChar(10), segment);
+    const countRes = await totalRequest.query(segment === null
+      ? 'SELECT COUNT(*) AS total FROM dbo.users;'
+      : `SELECT COUNT(*) AS total ${USER_STATS_FROM} ${where};`);
     const total = countRes.recordset[0].total;
 
-    const usersRes = await pool.request()
+    const segmentRes = await pool.request().query(`
+      SELECT ${USER_SEGMENT_SQL} AS segment, COUNT(*) AS customers
+      ${USER_STATS_FROM}
+      WHERE u.role = 'customer'
+      GROUP BY ${USER_SEGMENT_SQL};`);
+    const segmentCounts = Object.fromEntries(SEGMENTS.map(s => [s, 0]));
+    for (const row of segmentRes.recordset) {
+      if (isSegment(row.segment)) segmentCounts[row.segment] = Number(row.customers) || 0;
+    }
+
+    const usersRequest = pool.request()
       .input('offset', sql.Int, offset)
-      .input('limit', sql.Int, limit)
-      .query(`
-        SELECT id, email, display_name, role, created_at, last_login,
-               IsBlacklisted AS is_blacklisted
-        FROM dbo.users
-        ORDER BY created_at DESC, id DESC
+      .input('limit', sql.Int, limit);
+    if (segment !== null) usersRequest.input('segment', sql.VarChar(10), segment);
+    const usersRes = await usersRequest.query(`
+        SELECT u.id, u.email, u.display_name, u.role, u.created_at, u.last_login,
+               u.IsBlacklisted AS is_blacklisted,
+               CASE WHEN u.role = 'customer' THEN ${USER_SEGMENT_SQL} END AS segment,
+               CASE WHEN u.role = 'customer' THEN c.completed_orders END AS completed_orders,
+               CASE WHEN u.role = 'customer' THEN c.total_spent END AS total_spent
+        ${USER_STATS_FROM}
+        ${where}
+        ORDER BY u.created_at DESC, u.id DESC
         OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY;`);
 
     res.json({
       page, limit, total,
       total_pages: Math.ceil(total / limit),
+      segment_counts: segmentCounts,
       users: usersRes.recordset,
     });
   } catch (err) {

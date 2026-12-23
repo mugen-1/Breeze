@@ -209,3 +209,19 @@ test('voucher-audit: voucherColumns 12 cột nghiệp vụ (boolean thật), row
   assert.deepEqual(A.createdSnapshot(row, 12), { ...A.rowSnapshot(row), notified_customers: 12 });
   assert.deepEqual(A.statusChange(1, false), { before: { is_active: true }, after: { is_active: false } });
 });
+
+test('audience: nhận all, new, returning và 3 nhóm khách; vip, LOYAL, rỗng bị từ chối, thông báo liệt kê đủ 6 giá trị', () => {
+  const { SEGMENTS } = require('../lib/customer-segments');
+  assert.deepEqual([...V.AUDIENCES], ['all', 'new', 'returning', ...SEGMENTS]);
+  assert.ok(Object.isFrozen(V.AUDIENCES));
+  for (const ok of V.AUDIENCES) {
+    assert.equal(create(base({ audience: ok })).audience, ok);
+    assert.equal(update({ audience: ok }).audience, ok);
+  }
+  for (const v of ['vip', 'LOYAL', '', 'Walkin', ' loyal', 'occasional ']) {
+    bad(base({ audience: v }), 'audience');
+    badUpdate({ audience: v }, 'audience');
+  }
+  assert.throws(() => V.parseVoucherCreate(base({ audience: 'vip' })),
+    e => e.message === 'Đối tượng áp dụng phải là all, new, returning, walkin, occasional hoặc loyal');
+});

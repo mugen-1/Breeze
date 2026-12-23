@@ -3,6 +3,7 @@
     var $ = function (id) { return document.getElementById(id); };
     var PAGE_SIZE = 20;
     var DASH = '—';
+    var AUDIENCES = ['all', 'new', 'returning', 'walkin', 'occasional', 'loyal'];
 
     function tr(key, params) { return typeof t === 'function' ? t(key, params) : key; }
     function setText(node, value) { node.textContent = value == null ? '' : String(value); return node; }
@@ -22,7 +23,7 @@
     }
     function conditionLines(v) {
         var lines = [];
-        if (v.audience === 'all' || v.audience === 'new' || v.audience === 'returning') lines.push({ key: 'admVch.aud.' + v.audience });
+        if (AUDIENCES.indexOf(v.audience) !== -1) lines.push({ key: 'admVch.aud.' + v.audience });
         var min = isNum(v.min_items) ? v.min_items : null, max = isNum(v.max_items) ? v.max_items : null;
         if (min !== null && max !== null) lines.push({ key: 'admVch.itemsRange', params: { min: min, max: max } });
         else if (min !== null) lines.push({ key: 'admVch.itemsMin', params: { min: min } });
@@ -281,7 +282,7 @@
         fields.forEach(function (f) {
             var value = raw[f] == null ? '' : String(raw[f]);
             if (f === 'audience') {
-                if (value !== 'all' && value !== 'new' && value !== 'returning') errors.audience = { key: 'admVch.v.audience' };
+                if (AUDIENCES.indexOf(value) === -1) errors.audience = { key: 'admVch.v.audience' };
                 return;
             }
             if (isBlank(f, value)) { errors[f] = { key: 'admVch.v.required' }; return; }

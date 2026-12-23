@@ -668,3 +668,86 @@ test('removeForRef: DELETE lỗi -> ném lại lỗi, không đăng ký listener
   tx.emit('commit');
   assert.deepEqual(published, []);
 });
+
+const OLD_CUSTOMERS_SQL = 'INSERT INTO dbo.notifications (user_id, type, ref_id, data) OUTPUT INSERTED.user_id '
+  + 'SELECT u.id, @type, @ref, @data FROM dbo.users u WHERE u.role = @role;';
+const SEGMENT_CUSTOMERS_SQL = 'INSERT INTO dbo.notifications (user_id, type, ref_id, data) OUTPUT INSERTED.user_id '
+  + 'SELECT u.id, @type, @ref, @data FROM dbo.users u '
+  + "CROSS APPLY (SELECT COUNT(*) AS completed FROM dbo.orders o WHERE o.user_id = u.id AND o.status = 'completed') c "
+  + 'WHERE u.role = @role AND ' + require('../lib/customer-segments').segmentCase('c.completed') + ' = @segment;';
+
+test('createForCustomers có segment: một câu INSERT ... SELECT lọc theo số đơn completed, nhóm truyền bằng tham số', async () => {
+  for (const segment of ['walkin', 'occasional', 'loyal']) {
+    calls = []; published = [];
+    respond = () => ({ recordset: [{ user_id: 5 }, { user_id: 6 }] });
+    const tx = new FakeTx();
+    assert.deepEqual(await createForCustomers(tx, { refId: 12, data: VALID.voucher_new, segment }), { userIds: [5, 6] });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].parent, tx);
+    assert.equal(calls[0].q, SEGMENT_CUSTOMERS_SQL);
+    assert.deepEqual(calls[0].p, { type: 'voucher_new', ref: '12', data: JSON.stringify(VALID.voucher_new), role: 'customer', segment });
+    assert.doesNotMatch(calls[0].q, new RegExp(`= '${segment}'`));
+    assert.match(calls[0].q, /CASE WHEN \(c\.completed\) >= 8 THEN 'loyal' WHEN \(c\.completed\) >= 3 THEN 'occasional' ELSE 'walkin' END = @segment;$/);
+    assert.deepEqual(published, []);
+    tx.emit('commit');
+    assert.deepEqual(published, [{ userId: 5 }, { userId: 6 }]);
+  }
+});
+
+test('createForCustomers có segment: khách chưa có đơn nào đếm 0 nên rơi vào walkin', () => {
+  assert.match(SEGMENT_CUSTOMERS_SQL, /CROSS APPLY \(SELECT COUNT\(\*\) AS completed FROM dbo\.orders o WHERE o\.user_id = u\.id AND o\.status = 'completed'\) c/);
+  assert.doesNotMatch(SEGMENT_CUSTOMERS_SQL, /GROUP BY|OUTER APPLY|LEFT JOIN|INNER JOIN/);
+  assert.match(SEGMENT_CUSTOMERS_SQL, /ELSE 'walkin' END = @segment;$/);
+});
+
+test('createForCustomers không truyền segment: câu SQL và tham số y như cũ', async () => {
+  respond = () => ({ recordset: [{ user_id: 3 }] });
+  assert.deepEqual(await createForCustomers(new FakeTx(), { refId: 12, data: VALID.voucher_new }), { userIds: [3] });
+  assert.deepEqual(await createForCustomers(new FakeTx(), { refId: 12, data: VALID.voucher_new, segment: undefined }), { userIds: [3] });
+  for (const call of calls) {
+    assert.equal(call.q, OLD_CUSTOMERS_SQL);
+    assert.deepEqual(Object.keys(call.p), ['type', 'ref', 'data', 'role']);
+  }
+});
+
+test('createForCustomers: segment không hợp lệ -> TypeError, không truy vấn, không đăng ký listener', async () => {
+  respond = () => ({ recordset: [{ user_id: 3 }] });
+  for (const segment of ['vip', 'LOYAL', '', 'all', 'new', 'returning', null, 3, ['loyal']]) {
+    const tx = new FakeTx();
+    await assert.rejects(createForCustomers(tx, { refId: 12, data: VALID.voucher_new, segment }), TypeError, String(segment));
+    assert.equal(tx.listenerCount('commit'), 0);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('createForCustomers có segment: rollback hoặc INSERT lỗi -> không publish', async () => {
+  respond = () => ({ recordset: [{ user_id: 3 }] });
+  const tx = new FakeTx();
+  await createForCustomers(tx, { refId: 12, data: VALID.voucher_new, segment: 'loyal' });
+  tx.emit('rollback');
+  tx.emit('commit');
+  respond = () => { throw new Error('INSERT hỏng'); };
+  const broken = new FakeTx();
+  await assert.rejects(createForCustomers(broken, { refId: 12, data: VALID.voucher_new, segment: 'loyal' }), /INSERT hỏng/);
+  broken.emit('commit');
+  assert.deepEqual([broken.listenerCount('commit'), published], [0, []]);
+});
+
+test('notifyVoucherCreated: audience là nhóm thì chỉ gửi nhóm đó; all / new / returning gửi mọi khách như cũ', async () => {
+  respond = () => ({ recordset: [{ user_id: 3 }, { user_id: 8 }] });
+  const voucher = { voucherId: 12, code: 'SALE50', percentOff: 20, maxDiscount: 100000, isActive: true };
+  for (const audience of ['walkin', 'occasional', 'loyal']) {
+    calls = [];
+    assert.equal(await notifyVoucherCreated(new FakeTx(), { ...voucher, audience }), 2);
+    assert.deepEqual([calls.length, calls[0].q, calls[0].p.segment, calls[0].p.data], [1, SEGMENT_CUSTOMERS_SQL, audience, JSON.stringify(VALID.voucher_new)]);
+    assert.doesNotMatch(calls[0].p.data, /walkin|occasional|loyal/);
+  }
+  for (const audience of ['all', 'new', 'returning', undefined]) {
+    calls = [];
+    assert.equal(await notifyVoucherCreated(new FakeTx(), { ...voucher, audience }), 2);
+    assert.deepEqual([calls.length, calls[0].q, Object.hasOwn(calls[0].p, 'segment')], [1, OLD_CUSTOMERS_SQL, false], String(audience));
+  }
+  calls = [];
+  assert.equal(await notifyVoucherCreated(new FakeTx(), { ...voucher, audience: 'loyal', isActive: false }), 0);
+  assert.equal(calls.length, 0);
+});

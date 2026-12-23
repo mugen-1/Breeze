@@ -4,6 +4,9 @@ let sequence = 0;
 const INSERT_ONE = 'INSERT INTO dbo.notifications (user_id, type, ref_id, data) OUTPUT INSERTED.id VALUES';
 const INSERT_MANY = 'INSERT INTO dbo.notifications (user_id, type, ref_id, data) OUTPUT INSERTED.user_id SELECT';
 const DELETE_REF = 'DELETE FROM dbo.notifications OUTPUT DELETED.user_id WHERE';
+const COMPLETED_APPLY = "CROSS APPLY (SELECT COUNT(*) AS completed FROM dbo.orders o WHERE o.user_id = u.id AND o.status = 'completed') c";
+const segmentOfCount = n => (n >= 8 ? 'loyal' : n >= 3 ? 'occasional' : 'walkin');
+const completedOf = (state, userId) => (state.orders || []).filter(o => o.user_id === userId && o.status === 'completed').length;
 
 const named = (params, prefix) => Object.keys(params).filter(key => new RegExp('^' + prefix + '\\d+$').test(key)).map(key => params[key]);
 
@@ -14,9 +17,11 @@ function handle(q, p, state) {
     return { recordset: [{ id: row.id }], rowsAffected: [1] };
   }
   if (q.startsWith(INSERT_MANY)) {
-    const single = q.endsWith('FROM dbo.users u WHERE u.role = @role;');
+    const segmented = q.includes(COMPLETED_APPLY) && q.endsWith(' = @segment;');
+    const single = segmented || q.endsWith('FROM dbo.users u WHERE u.role = @role;');
     const roles = single ? [p.role] : named(p, 'role');
-    const targets = (state.users || []).filter(user => roles.includes(user.role) && (single || !user.blacklisted));
+    const targets = (state.users || []).filter(user => roles.includes(user.role) && (single || !user.blacklisted)
+      && (!segmented || segmentOfCount(completedOf(state, user.id)) === p.segment));
     for (const user of targets) {
       state.rows.push({ id: String(++sequence), user_id: user.id, type: p.type, ref_id: String(p.ref), data: JSON.parse(p.data) });
     }

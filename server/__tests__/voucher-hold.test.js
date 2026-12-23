@@ -218,3 +218,45 @@ test('applyHold: không có vé, mã không còn, vé không hợp lệ hoặc k
 test('verify không lộ iat nội bộ', () => {
   assert.deepEqual(Object.keys(check(mk())).sort(), ['ok', 'voucher']);
 });
+
+const SEGMENT_NAMES = /walkin|occasional|loyal|vãng lai|không thường xuyên|thân thiết/i;
+const SEGMENTED = { ...VOUCHER, id: 21, code: 'NHOMB15', label: 'Ưu đãi riêng 15%', audience: 'loyal', isDefault: false, isActive: true };
+const segCtx = { uid: 3, code: 'NHOMB15', now: at(MIN) };
+
+test('vé của voucher theo nhóm: payload giải mã ra không có tên nhóm, t.a là all', () => {
+  for (const audience of ['walkin', 'occasional', 'loyal']) {
+    const t = vh.issue({ uid: 3, voucher: { ...SEGMENTED, audience }, issuedAt: IAT }, KEY);
+    const payload = payloadOf(t);
+    assert.equal(payload.t.a, 'all', audience);
+    assert.doesNotMatch(JSON.stringify(payload), SEGMENT_NAMES, audience);
+    assert.doesNotMatch(Buffer.from(t.split('.')[0], 'base64url').toString(), SEGMENT_NAMES, audience);
+    assert.equal(vh.verify(t, segCtx, KEY).voucher.audience, 'all');
+  }
+  for (const audience of ['all', 'new', 'returning']) {
+    assert.equal(payloadOf(vh.issue({ uid: 3, voucher: { ...SEGMENTED, audience }, issuedAt: IAT }, KEY)).t.a, audience);
+  }
+});
+
+test('vé của voucher theo nhóm: còn hạn thì dùng lại được dù khách đã đổi nhóm', () => {
+  const { checkEligibility } = require('../lib/vouchers');
+  const t = vh.issue({ uid: 3, voucher: SEGMENTED, issuedAt: IAT }, KEY);
+  const r = vh.applyHold(SEGMENTED, t, { ...segCtx, now: at(vh.HOLD_MS - 1) }, KEY);
+  assert.equal(r.ignored, null);
+  const ctx = { subtotal: 500000, itemCount: 3, isFirstTime: false, segment: 'walkin' };
+  assert.deepEqual(checkEligibility(r.voucher, ctx), { ok: true });
+  assert.deepEqual(checkEligibility(r.voucher, { ...ctx, segment: undefined }), { ok: true });
+});
+
+test('vé của voucher theo nhóm: hết hạn thì kiểm lại theo voucher hiện tại; vé của khách khác bị từ chối', () => {
+  const { checkEligibility } = require('../lib/vouchers');
+  const t = vh.issue({ uid: 3, voucher: SEGMENTED, issuedAt: IAT }, KEY);
+  const ctx = { subtotal: 500000, itemCount: 3, isFirstTime: false };
+  const expired = vh.applyHold(SEGMENTED, t, { ...segCtx, now: at(vh.HOLD_MS) }, KEY);
+  assert.deepEqual([expired.voucher, expired.ignored], [SEGMENTED, 'EXPIRED']);
+  assert.deepEqual(checkEligibility(expired.voucher, { ...ctx, segment: 'occasional' }), { ok: false, reason: 'NOT_ELIGIBLE' });
+  assert.deepEqual(checkEligibility(expired.voucher, { ...ctx, segment: 'loyal' }), { ok: true });
+  const other = vh.applyHold(SEGMENTED, t, { ...segCtx, uid: 4 }, KEY);
+  assert.deepEqual([other.voucher, other.ignored], [SEGMENTED, 'UID_MISMATCH']);
+  assert.deepEqual(checkEligibility(other.voucher, { ...ctx, segment: 'walkin' }), { ok: false, reason: 'NOT_ELIGIBLE' });
+  assert.equal(vh.verify(t, { ...segCtx, uid: 4 }, KEY).reason, 'UID_MISMATCH');
+});

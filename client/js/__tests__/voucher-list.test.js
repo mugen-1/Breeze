@@ -317,4 +317,51 @@ console.log('voucher.js — danh sách mã đang có ở checkout');
     r.doc.fire('langchange');
     check('vẽ lại danh sách không làm mất focus bàn phím', r.btn('TEN10')._focused === true);
   }
+
+  {
+    const GROUP_WORDS = /walkin|walk-in|occasional|loyal|vãng lai|thường xuyên|thân thiết|nhóm|segment|group/i;
+    const SEG_LIST = [item('NHOM1', { audience: null, minItems: 2 }), item('NHOM2', { audience: null }), off('NHOM3', 'NOT_ELIGIBLE', { audience: null }),
+      item('NEW1', { audience: 'new' }), item('RET1', { audience: 'returning' }), item('ALL1')];
+    const EXPECT = {
+      vi: ['NHOM1|Mô tả NHOM1|Giảm 10%|Từ 2 sản phẩm', 'NHOM2|Mô tả NHOM2|Giảm 10%', 'NHOM3|Mô tả NHOM3|Giảm 10%|Bạn chưa đủ điều kiện dùng mã này',
+        'NEW1|Mô tả NEW1|Giảm 10%|Khách mua lần đầu', 'RET1|Mô tả RET1|Giảm 10%|Khách đã mua', 'ALL1|Mô tả ALL1|Giảm 10%'],
+      en: ['NHOM1|Mô tả NHOM1|10% off|From 2 items', 'NHOM2|Mô tả NHOM2|10% off', 'NHOM3|Mô tả NHOM3|10% off|You are not eligible for this code',
+        'NEW1|Mô tả NEW1|10% off|First-time customers', 'RET1|Mô tả RET1|10% off|Returning customers', 'ALL1|Mô tả ALL1|10% off'],
+    };
+    for (const lang of ['vi', 'en']) {
+      const r = setup({ i18n: realI18n(lang), vouchers: SEG_LIST });
+      await r.login();
+      eq('mã theo nhóm (' + lang + '): chỉ hiện điều kiện số sản phẩm hoặc lý do chưa đủ điều kiện; new / returning như cũ', r.texts(), EXPECT[lang]);
+      eq('nội dung hiển thị (' + lang + ') không chứa tên nhóm hay việc phân nhóm', r.texts().filter(x => GROUP_WORDS.test(x)), []);
+      eq('mã NOT_ELIGIBLE (' + lang + '): mờ, aria-disabled, tabindex -1', [r.has('NHOM3', 'is-disabled'), r.btn('NHOM3').getAttribute('aria-disabled'),
+        r.btn('NHOM3').getAttribute('tabindex')], [true, 'true', '-1']);
+      eq('mã theo nhóm dùng được (' + lang + '): sáng, bấm được', ['NHOM1', 'NHOM2'].map(c => [r.has(c, 'is-disabled'), r.btn(c).getAttribute('aria-disabled')]),
+        [[false, null], [false, null]]);
+      const before = [r.calls.length, r.state(), r.doc.getElementById('voucher-code').value];
+      await r.pick('NHOM3');
+      eq('bấm mã NOT_ELIGIBLE (' + lang + ') không gọi API', [r.calls.length, r.state(), r.doc.getElementById('voucher-code').value], before);
+      await r.pick('NHOM1');
+      eq('bấm mã theo nhóm dùng được (' + lang + ') -> gọi kiểm mã và áp dụng', [r.validates().map(b => b.code), r.win.BreezeVoucher.getAppliedCode()],
+        [['NHOM1'], 'NHOM1']);
+    }
+    check('REASON_KEYS có NOT_ELIGIBLE trỏ tới co.vlNotEligible', read('voucher.js').includes("NOT_ELIGIBLE: 'co.vlNotEligible'"));
+    const vi = realI18n('vi'), en = realI18n('en');
+    eq('co.vlNotEligible: VI / EN', [vi.t('co.vlNotEligible'), en.t('co.vlNotEligible')],
+      ['Bạn chưa đủ điều kiện dùng mã này', 'You are not eligible for this code']);
+  }
+
+  {
+    const r = setup({ i18n: realI18n('vi'), vouchers: [] });
+    await r.login();
+    r.net.validate = () => ({ valid: false, reason: 'NOT_ELIGIBLE', message: 'Bạn chưa đủ điều kiện dùng mã này' });
+    r.doc.getElementById('voucher-code').value = 'nhom9';
+    r.doc.getElementById('voucher-apply').click();
+    await wait(10);
+    eq('tự gõ mã ngoài nhóm -> hiện message server trả về, không áp mã', [r.validates().map(b => b.code), r.msg(), r.win.BreezeVoucher.getAppliedCode()],
+      [['NHOM9'], 'Bạn chưa đủ điều kiện dùng mã này', null]);
+    r.net.validate = () => ({ valid: false, reason: 'NOT_ELIGIBLE', message: 'You are not eligible for this code' });
+    r.doc.getElementById('voucher-apply').click();
+    await wait(10);
+    eq('message server tiếng Anh cũng hiện nguyên văn', r.msg(), 'You are not eligible for this code');
+  }
 })().catch(e => { console.error(e); process.exitCode = 1; });

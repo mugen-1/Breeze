@@ -122,7 +122,7 @@ router.post('/', requirePermission('voucher:write'), handle('create', async (req
     VALUES (${FIELDS.map(f => '@' + f).join(', ')}, 0, 1, @created_by);`);
   const row = ins.recordset[0];
   const notified = await notifyVoucherCreated(tx, { voucherId: row.id, code: row.code, percentOff: row.percent_off,
-    maxDiscount: row.max_discount, isActive: !!row.is_active });
+    maxDiscount: row.max_discount, isActive: !!row.is_active, audience: row.audience });
   await audit(tx, req, { action: 'VOUCHER_CREATE', entityType: 'voucher', entityId: row.id,
     before: null, after: createdSnapshot(row, notified) });
   const voucher = await readDetail(new sql.Request(tx), row.id);

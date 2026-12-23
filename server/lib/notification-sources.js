@@ -1,5 +1,6 @@
 'use strict';
 const { createForUser, createForReviewers, createForCustomers, removeForRef } = require('./notifications');
+const { isSegment } = require('./customer-segments');
 
 const ORDER_TYPES = Object.freeze(['order_status', 'order_shipping']);
 const REVIEW_TYPES = Object.freeze(['review_new']);
@@ -30,9 +31,11 @@ function notifyReviewCreated(tx, { reviewId, productId, rating }) {
   return createForReviewers(tx, { refId: reviewId, data: { productId, rating } });
 }
 
-async function notifyVoucherCreated(tx, { voucherId, code, percentOff, maxDiscount, isActive }) {
+async function notifyVoucherCreated(tx, { voucherId, code, percentOff, maxDiscount, isActive, audience }) {
   if (isActive !== true) return 0;
-  const { userIds } = await createForCustomers(tx, { refId: voucherId, data: { code, percentOff, maxDiscount } });
+  const options = { refId: voucherId, data: { code, percentOff, maxDiscount } };
+  if (isSegment(audience)) options.segment = audience;
+  const { userIds } = await createForCustomers(tx, options);
   return userIds.length;
 }
 
