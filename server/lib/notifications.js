@@ -7,8 +7,8 @@ const { STEPS } = require('./shipping-state');
 const { hub } = require('./notification-events');
 const { isSegment, segmentCase } = require('./customer-segments');
 
-const TYPES = Object.freeze(['order_status', 'order_shipping', 'review_new', 'voucher_new', 'back_in_stock']);
-const CUSTOMER_TYPES = Object.freeze(['order_status', 'order_shipping', 'voucher_new', 'back_in_stock']);
+const TYPES = Object.freeze(['order_status', 'order_shipping', 'review_new', 'voucher_new', 'back_in_stock', 'review_reply']);
+const CUSTOMER_TYPES = Object.freeze(['order_status', 'order_shipping', 'voucher_new', 'back_in_stock', 'review_reply']);
 const REVIEWER_TYPES = Object.freeze(['review_new']);
 const REVIEW_PERMISSION = 'review:moderate';
 const MAX_DATA_LENGTH = 1000;
@@ -60,6 +60,10 @@ const SCHEMAS = Object.freeze({
     productId: isProductId,
     size: isVariantSize,
     color: isColorLabel,
+  }),
+  review_reply: Object.freeze({
+    productId: isProductId,
+    replyId: isPositiveInteger,
   }),
 });
 
@@ -269,6 +273,7 @@ async function list(pool, user, options = {}) {
     LEFT JOIN dbo.products p
       ON n.type = 'review_new' AND p.id = TRY_CAST(JSON_VALUE(n.data, '$.productId') AS INT)
         OR n.type = 'back_in_stock' AND p.id = TRY_CAST(JSON_VALUE(n.data, '$.productId') AS INT)
+        OR n.type = 'review_reply' AND p.id = TRY_CAST(JSON_VALUE(n.data, '$.productId') AS INT)
     WHERE n.user_id = @uid AND n.type IN (${typeList})${page}
     ORDER BY n.id DESC
     OPTION (RECOMPILE);
@@ -286,7 +291,7 @@ async function list(pool, user, options = {}) {
       read: row.read_at !== null && row.read_at !== undefined,
       createdAt: row.created_at,
     };
-    if (row.type === 'review_new' || row.type === 'back_in_stock') item.product = row.name_vi === null || row.name_vi === undefined ? null : { name: row.name_vi, nameEn: row.name_en };
+    if (row.type === 'review_new' || row.type === 'back_in_stock' || row.type === 'review_reply') item.product = row.name_vi === null || row.name_vi === undefined ? null : { name: row.name_vi, nameEn: row.name_en };
     return item;
   });
   return { items, nextBefore: more ? items[items.length - 1].id : null, unread: Number(result.recordsets[1][0].unread) };
@@ -358,7 +363,22 @@ async function removeForRef(tx, types, refId) {
   return { deleted: result.rowsAffected[0], userIds };
 }
 
+async function removeForReply(tx, { reviewId, replyId } = {}) {
+  const ref = checkRef(reviewId);
+  if (!isPositiveInteger(replyId) || replyId > INT_MAX) throw new TypeError('replyId không hợp lệ');
+  const result = await new sql.Request(tx)
+    .input('type', sql.VarChar(30), 'review_reply')
+    .input('ref', sql.BigInt, ref)
+    .input('reply', sql.Int, replyId)
+    .query(`DELETE FROM dbo.notifications
+      OUTPUT DELETED.user_id
+      WHERE type = @type AND ref_id = @ref AND TRY_CAST(JSON_VALUE(data, '$.replyId') AS INT) = @reply;`);
+  const userIds = [...new Set(result.recordset.map(row => row.user_id))];
+  if (userIds.length) publishAfterCommit(tx, userIds);
+  return { deleted: result.rowsAffected[0], userIds };
+}
+
 module.exports = {
   NotificationError, TYPES, MAX_DATA_LENGTH,
-  visibleTypes, createForUser, createForReviewers, createForCustomers, createBackInStock, list, unreadCount, markRead, markAllRead, removeForRef,
+  visibleTypes, createForUser, createForReviewers, createForCustomers, createBackInStock, list, unreadCount, markRead, markAllRead, removeForRef, removeForReply,
 };

@@ -4,6 +4,7 @@ let sequence = 0;
 const INSERT_ONE = 'INSERT INTO dbo.notifications (user_id, type, ref_id, data) OUTPUT INSERTED.id VALUES';
 const INSERT_MANY = 'INSERT INTO dbo.notifications (user_id, type, ref_id, data) OUTPUT INSERTED.user_id SELECT';
 const DELETE_REF = 'DELETE FROM dbo.notifications OUTPUT DELETED.user_id WHERE';
+const DELETE_REPLY = "DELETE FROM dbo.notifications OUTPUT DELETED.user_id WHERE type = @type AND ref_id = @ref AND TRY_CAST(JSON_VALUE(data, '$.replyId') AS INT) = @reply;";
 const COMPLETED_APPLY = "CROSS APPLY (SELECT COUNT(*) AS completed FROM dbo.orders o WHERE o.user_id = u.id AND o.status = 'completed') c";
 const segmentOfCount = n => (n >= 8 ? 'loyal' : n >= 3 ? 'occasional' : 'walkin');
 const completedOf = (state, userId) => (state.orders || []).filter(o => o.user_id === userId && o.status === 'completed').length;
@@ -26,6 +27,11 @@ function handle(q, p, state) {
       state.rows.push({ id: String(++sequence), user_id: user.id, type: p.type, ref_id: String(p.ref), data: JSON.parse(p.data) });
     }
     return { recordset: targets.map(user => ({ user_id: user.id })), rowsAffected: [targets.length] };
+  }
+  if (q === DELETE_REPLY) {
+    const gone = state.rows.filter(row => row.type === p.type && row.ref_id === String(p.ref) && row.data.replyId === p.reply);
+    for (const row of gone) state.rows.splice(state.rows.indexOf(row), 1);
+    return { recordset: gone.map(row => ({ user_id: row.user_id })), rowsAffected: [gone.length] };
   }
   if (q.startsWith(DELETE_REF)) {
     const types = named(p, 'type');

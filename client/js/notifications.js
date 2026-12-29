@@ -131,27 +131,43 @@
             if (typeof data.color === 'string' && data.color.trim()) parts.push(tr('notif.stock.color', { color: data.color.trim() }));
             return tr('notif.stock.back', { item: parts.join(', ') });
         }
-        function stockHref(item) {
+        function itemProductId(item) {
             var data = item.data && typeof item.data === 'object' ? item.data : {};
             var id = data.productId;
-            if (typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id > 2147483647) return window.BreezeRoutes.to('favourites');
+            return typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id > 2147483647 ? null : id;
+        }
+        function stockHref(item) {
+            var id = itemProductId(item);
+            if (id === null) return window.BreezeRoutes.to('favourites');
             var variant = /^[1-9]\d{0,9}$/.test(item.refId) && Number(item.refId) <= 2147483647 ? item.refId : undefined;
             return window.BreezeRoutes.to('product', { id: id, variant: variant });
+        }
+        function isReply(item) { return item.type === 'review_reply'; }
+        function describeReply(item) {
+            var name = stockName(item.product);
+            return name ? tr('notif.reply.new', { item: name }) : tr('notif.reply.generic');
+        }
+        function replyHref(item) {
+            var id = itemProductId(item);
+            return id === null ? window.BreezeRoutes.to('index') : window.BreezeRoutes.to('product', { id: id });
         }
         function rowHref(item) {
             if (isVoucher(item)) return window.BreezeRoutes.to('cart');
             if (isStock(item)) return stockHref(item);
+            if (isReply(item)) return replyHref(item);
             return window.BreezeRoutes.to('orders', { order: item.refId });
         }
         function rowIcon(item) {
             if (isVoucher(item)) return 'ticket';
             if (isStock(item)) return 'heart';
+            if (isReply(item)) return 'comment';
             return item.type === 'order_shipping' ? 'truck' : 'shopping-bag';
         }
         function describe(item) {
             var data = item.data && typeof item.data === 'object' ? item.data : {};
             if (isVoucher(item)) return describeVoucher(data);
             if (isStock(item)) return describeStock(item, data);
+            if (isReply(item)) return describeReply(item);
             var code = data.orderCode === undefined || data.orderCode === null ? item.refId : String(data.orderCode);
             var key = item.type === 'order_shipping' ? 'notif.ship.' + data.shippingStatus : 'notif.order.' + data.status;
             var text = tr(key, { code: code });
@@ -171,7 +187,7 @@
         }
 
         function buildRow(item) {
-            if (item.type !== 'order_status' && item.type !== 'order_shipping' && !isVoucher(item) && !isStock(item)) return null;
+            if (item.type !== 'order_status' && item.type !== 'order_shipping' && !isVoucher(item) && !isStock(item) && !isReply(item)) return null;
             var href = rowHref(item);
             var row = node('li', 'notif-row');
             var link = node('a', 'notif-item' + (item.read ? '' : ' is-unread'), row);

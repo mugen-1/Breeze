@@ -6,12 +6,22 @@
     var modalTrigger = null, previousOverflow = '', moderationStatus = null;
     var page = 1, total = 0, totalPages = 0, status = 'all';
     var listLoading = false, listError = false, detailLoading = false, detailError = false, moderating = false;
+    var REPLY_MAX = 1000, REPLY_ROLES = { admin: 'adm.reviewReplyRoleAdmin', staff: 'adm.reviewReplyRoleStaff' };
+    var REPLY_ERRORS = { REVIEW_HIDDEN: 'adm.reviewReplyHidden', REVIEW_REPLY_FORBIDDEN: 'adm.reviewReplyForbidden',
+        REVIEW_REPLY_NOT_FOUND: 'adm.reviewReplyGone', REVIEW_NOT_FOUND: 'adm.reviewGone' };
+    var replyMode = 'idle', replyId = null, replyDraft = '', replySending = false, replyError = '';
     var accessEpoch = 0, listEpoch = 0, modalEpoch = 0;
     function allowed() { return document.body.classList.contains('adm-authed'); }
     function request(url, options) {
         if (!window.AuthHelper || !window.AuthHelper.apiFetch) return Promise.reject(new Error('auth-not-ready'));
         return window.AuthHelper.apiFetch(url, options).then(function (response) {
-            if (!response.ok) throw new Error('review-request-failed');
+            if (!response.ok) {
+                return response.json().catch(function () { return null; }).then(function (body) {
+                    var error = new Error('review-request-failed');
+                    error.code = body && typeof body.code === 'string' ? body.code : '';
+                    throw error;
+                });
+            }
             return response.json();
         });
     }
@@ -109,9 +119,190 @@
         }
         reviews.forEach(function (review) { body.appendChild(reviewRow(review)); });
     }
+    function replyEl(name) { return $('admin-review-reply-' + name); }
+    function show(el, on) { el.hidden = !on; }
+    function lineBreaks(value) { return String(value).replace(/\r\n?/g, '\n'); }
+    function validReplies(replies) {
+        return Array.isArray(replies) && replies.every(function (reply) {
+            return !!reply && typeof reply === 'object' && Number.isInteger(reply.id) && reply.id > 0 && typeof reply.content === 'string';
+        });
+    }
+    function replyText(value) { return lineBreaks(value).trim(); }
+    function replyReady(value, original) {
+        var content = replyText(value);
+        return content.length > 0 && content.length <= REPLY_MAX && (original === undefined || content !== lineBreaks(original));
+    }
+    function replyCount(value) { return value.length + ' / ' + REPLY_MAX; }
+    function replyNode(tag, className, value) {
+        var el = document.createElement(tag);
+        if (className) el.className = className;
+        if (value !== undefined) el.textContent = value;
+        return el;
+    }
+    function replyButton(action, key, className, disabled, onClick) {
+        var button = replyNode('button', 'adm-btn small' + className); button.type = 'button';
+        label(button, key); button.disabled = replySending || disabled;
+        button.setAttribute('data-reply-action', action);
+        button.addEventListener('click', onClick);
+        return button;
+    }
+    function replyRole(reply) {
+        var author = reply.author || {};
+        return Object.prototype.hasOwnProperty.call(REPLY_ROLES, author.role) ? author.role : null;
+    }
+    function replyMeta(reply, roleName) {
+        var meta = replyNode('p', 'adm-review-reply-meta');
+        if (roleName) {
+            var role = replyNode('span', 'pill role-' + roleName); label(role, REPLY_ROLES[roleName]); meta.appendChild(role);
+        }
+        meta.appendChild(replyNode('span', 'adm-review-reply-date', dateLabel(reply.repliedAt)));
+        return meta;
+    }
+    function replyFailure() {
+        var error = replyNode('p', 'adm-review-reply-error', replyError ? t(replyError) : '');
+        error.id = 'admin-review-reply-item-error'; error.setAttribute('role', 'alert');
+        return error;
+    }
+    function replyEditor(item, reply, actions) {
+        var form = replyNode('div', 'fld adm-review-reply-form'), caption = document.createElement('label');
+        var input = document.createElement('textarea'), count = replyNode('p', 'adm-review-reply-count', replyCount(replyDraft));
+        label(caption, 'adm.reviewReplyLabel'); caption.setAttribute('for', 'admin-review-reply-edit-input');
+        input.id = 'admin-review-reply-edit-input'; count.id = 'admin-review-reply-edit-count';
+        input.setAttribute('rows', '4'); input.setAttribute('maxlength', String(REPLY_MAX));
+        input.setAttribute('aria-describedby', 'admin-review-reply-edit-count admin-review-reply-item-error');
+        input.setAttribute('data-reply-action', 'input');
+        input.value = replyDraft; input.disabled = replySending;
+        var save = replyButton('save', 'com.save', '', !replyReady(replyDraft, reply.content), function () { saveReply(reply); });
+        input.addEventListener('input', function () {
+            replyDraft = input.value; count.textContent = replyCount(replyDraft);
+            save.disabled = replySending || !replyReady(replyDraft, reply.content);
+        });
+        form.appendChild(caption); form.appendChild(input); form.appendChild(count);
+        item.appendChild(form); item.appendChild(replyFailure());
+        actions.appendChild(save); actions.appendChild(replyButton('cancel', 'com.cancel', ' ghost', false, cancelReply));
+    }
+    function replyQuestion(item, reply, actions) {
+        var question = replyNode('p', 'adm-review-reply-question'); question.id = 'admin-review-reply-question';
+        label(question, 'adm.reviewReplyAsk');
+        item.appendChild(question); item.appendChild(replyFailure());
+        [replyButton('confirm', 'com.delete', ' danger', false, function () { deleteReply(reply); }),
+            replyButton('cancel', 'com.cancel', ' ghost', false, cancelReply)].forEach(function (button) {
+            button.setAttribute('aria-describedby', question.id); actions.appendChild(button);
+        });
+    }
+    function replyItem(reply) {
+        var item = replyNode('li', 'adm-review-reply-item'), actions = replyNode('div', 'adm-review-reply-actions');
+        var roleName = replyRole(reply), mode = reply.id === replyId ? replyMode : 'idle';
+        item.setAttribute('data-reply-id', reply.id);
+        item.appendChild(replyMeta(reply, roleName));
+        if (mode !== 'edit') item.appendChild(replyNode('p', 'adm-review-reply-content', reply.content));
+        if (mode === 'edit') replyEditor(item, reply, actions);
+        else if (mode === 'confirm') replyQuestion(item, reply, actions);
+        else if (reply.canManage === true) {
+            if (modalReview.status !== 'hidden') {
+                var edit = replyButton('edit', 'com.edit', ' ghost', replyMode !== 'idle', function () { setReplyMode('edit', reply, 'input'); });
+                if (roleName) edit.setAttribute('aria-label', t('adm.reviewReplyEditBy', { name: t(REPLY_ROLES[roleName]) }));
+                actions.appendChild(edit);
+            }
+            var remove = replyButton('delete', 'com.delete', ' ghost', replyMode !== 'idle', function () { setReplyMode('confirm', reply, 'cancel'); });
+            if (roleName) remove.setAttribute('aria-label', t('adm.reviewReplyDeleteBy', { name: t(REPLY_ROLES[roleName]) }));
+            actions.appendChild(remove);
+        }
+        if (actions.children.length) item.appendChild(actions);
+        return item;
+    }
+    function renderReplyForm() {
+        var input = replyEl('input');
+        replyEl('count').textContent = replyCount(input.value);
+        input.disabled = replySending;
+        replyEl('submit').disabled = replySending || !replyReady(input.value);
+        $('admin-review-detail-close').disabled = replySending;
+        $('admin-review-reply').setAttribute('aria-busy', String(replySending));
+    }
+    function clearReply() {
+        replyMode = 'idle'; replyId = null; replyDraft = ''; replySending = false; replyError = '';
+        ['reply', 'reply-note', 'reply-compose'].forEach(function (name) { show($('admin-review-' + name), false); });
+        replyEl('list').replaceChildren();
+        replyEl('error').textContent = ''; replyEl('input').value = '';
+        renderReplyForm();
+    }
+    function renderReply() {
+        if (!modalReview || !validReplies(modalReview.replies)) { clearReply(); return; }
+        var list = replyEl('list'), hidden = modalReview.status === 'hidden', idle = replyMode === 'idle';
+        var active = document.activeElement, focused = active && list.contains(active) ?
+            [Number(active.closest('li').getAttribute('data-reply-id')), active.getAttribute('data-reply-action')] : null;
+        list.replaceChildren();
+        if (modalReview.replies.length) {
+            var items = replyNode('ul', 'adm-review-reply-list');
+            modalReview.replies.forEach(function (reply) { items.appendChild(replyItem(reply)); });
+            list.appendChild(items);
+        }
+        show(replyEl('note'), hidden);
+        show(replyEl('compose'), !hidden && idle);
+        replyEl('error').textContent = idle && replyError ? t(replyError) : '';
+        renderReplyForm();
+        show($('admin-review-reply'), true);
+        if (focused) focusReply(focused[1], focused[0]);
+    }
+    function replyControls() {
+        if ($('admin-review-reply').hidden) return [];
+        var controls = Array.from(replyEl('list').querySelectorAll('button, textarea'));
+        if (!replyEl('compose').hidden) controls.push(replyEl('input'), replyEl('submit'));
+        return controls.filter(function (el) { return !el.disabled; });
+    }
+    function focusReply(action, id) {
+        var controls = replyControls(), wanted = controls.find(function (el) {
+            var item = el.closest('li');
+            return !!item && item.getAttribute('data-reply-id') === String(id) && el.getAttribute('data-reply-action') === action;
+        });
+        if (!wanted && controls.indexOf(replyEl('input')) !== -1) wanted = replyEl('input');
+        (wanted || $('admin-review-detail-close')).focus({ preventScroll: true });
+    }
+    function setReplyMode(mode, reply, action) {
+        if (replySending || modalMode !== 'detail' || !modalReview) return;
+        replyMode = mode; replyId = mode === 'idle' ? null : reply.id; replyError = '';
+        replyDraft = mode === 'edit' ? reply.content : '';
+        renderReply(); focusReply(action, reply.id);
+    }
+    function cancelReply() { setReplyMode('idle', { id: replyId }, replyMode === 'confirm' ? 'delete' : 'edit'); }
+    function sendReply(path, options, done) {
+        if (replySending || modalMode !== 'detail' || !modalReview || !allowed()) return;
+        var epoch = modalEpoch, access = accessEpoch;
+        function current() { return epoch === modalEpoch && access === accessEpoch && allowed(); }
+        replySending = true; replyError = '';
+        renderReply(); $('admin-review-reply').focus({ preventScroll: true });
+        request('/api/admin/reviews/' + encodeURIComponent(modalReview.id) + '/replies' + path, options).then(function (data) {
+            if (!current()) return;
+            if (!data || !validReplies(data.replies)) throw new Error('invalid-review-replies');
+            modalReview = Object.assign({}, modalReview, { replies: data.replies });
+            replySending = false; replyMode = 'idle'; replyId = null; replyDraft = '';
+            done();
+        }).catch(function (error) {
+            if (!current()) return;
+            replySending = false;
+            replyError = (error && Object.prototype.hasOwnProperty.call(REPLY_ERRORS, error.code) && REPLY_ERRORS[error.code]) || 'adm.reviewReplyError';
+            renderReply(); focusReply(replyMode === 'confirm' ? 'cancel' : 'input', replyId);
+        });
+    }
+    function replyPayload(method, value) {
+        return { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: replyText(value) }) };
+    }
+    function createReply() {
+        if (replyEl('compose').hidden || !replyReady(replyEl('input').value)) return;
+        sendReply('', replyPayload('POST', replyEl('input').value), function () { replyEl('input').value = ''; renderReply(); focusReply(); });
+    }
+    function saveReply(reply) {
+        if (replyMode !== 'edit' || !replyReady(replyDraft, reply.content)) return;
+        sendReply('/' + reply.id, replyPayload('PUT', replyDraft), function () { renderReply(); focusReply('edit', reply.id); });
+    }
+    function deleteReply(reply) {
+        if (replyMode !== 'confirm') return;
+        sendReply('/' + reply.id, { method: 'DELETE' }, function () { renderReply(); focusReply(); });
+    }
     function renderDetail() {
         var fields = $('admin-review-detail-fields'); fields.replaceChildren();
         if (detailLoading || detailError || !modalReview) {
+            clearReply();
             var group = document.createElement('div'), dd = document.createElement('dd');
             dd.textContent = t(detailError ? 'adm.reviewLoadError' : 'com.loading'); dd.setAttribute('role', 'status');
             if (detailError) {
@@ -153,6 +344,7 @@
             var image = document.createElement('img'); image.src = url; image.alt = t('pd.reviewPreview', { n: i + 1 });
             image.addEventListener('error', function () { image.hidden = true; }); gallery.appendChild(image);
         });
+        renderReply();
     }
     function renderConfirmation() {
         var hide = moderationStatus === 'hidden';
@@ -164,9 +356,10 @@
         if (!$('admin-review-confirm-feedback').hidden) $('admin-review-confirm-feedback').textContent = t(moderating ? 'com.loading' : 'adm.reviewModerationError');
     }
     function closeReviewModal(force) {
-        if (moderating && !force) return;
+        if ((moderating || replySending) && !force) return;
         if (!modalMode) return;
         modalEpoch++; detailLoading = detailError = false;
+        clearReply();
         $('admin-review-detail-modal').classList.remove('open');
         $('admin-review-confirm-modal').classList.remove('open');
         $('admin-review-detail-fields').replaceChildren(); $('admin-review-gallery').replaceChildren();
@@ -182,7 +375,7 @@
         modalReview = modalMode = modalTrigger = moderationStatus = null;
     }
     function openReviewModal(review, mode, trigger) {
-        if (!allowed() || moderating || listLoading || !reviews || reviews.indexOf(review) === -1) return;
+        if (!allowed() || moderating || replySending || listLoading || !reviews || reviews.indexOf(review) === -1) return;
         if (mode === 'moderation' && (review.id == null || (review.status !== 'visible' && review.status !== 'hidden'))) return;
         closeReviewModal();
         modalReview = review; modalMode = mode; modalTrigger = trigger;
@@ -199,13 +392,19 @@
     }
     function onModalKeydown(e) {
         if (!modalMode) return;
-        if (e.key === 'Escape') { e.preventDefault(); closeReviewModal(); return; }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            if (replySending) return;
+            if (replyMode !== 'idle') cancelReply(); else closeReviewModal();
+            return;
+        }
         if (e.key !== 'Tab') return;
-        var controls = modalMode === 'detail' ? [$('admin-review-detail-close')] :
+        var controls = modalMode === 'detail' ? [$('admin-review-detail-close')].filter(function (button) { return !button.disabled; }) :
             [$('admin-review-confirm-cancel'), $('admin-review-confirm-ok')].filter(function (button) { return !button.disabled; });
         var retry = document.getElementById('admin-review-detail-retry');
         if (modalMode === 'detail' && detailError && retry) controls.push(retry);
-        if (!controls.length) { e.preventDefault(); $('admin-review-confirm-modal').focus(); return; }
+        if (modalMode === 'detail') controls = controls.concat(replyControls());
+        if (!controls.length) { e.preventDefault(); $(modalMode === 'detail' ? 'admin-review-reply' : 'admin-review-confirm-modal').focus(); return; }
         var first = controls[0], last = controls[controls.length - 1];
         if (controls.indexOf(document.activeElement) === -1 || (!e.shiftKey && document.activeElement === last)) {
             e.preventDefault(); first.focus({ preventScroll: true });
@@ -226,7 +425,7 @@
         });
     }
     function loadList(nextPage) {
-        if (!allowed() || moderating) return Promise.resolve();
+        if (!allowed() || moderating || replySending) return Promise.resolve();
         var epoch = ++listEpoch, access = accessEpoch;
         page = Number.isInteger(nextPage) && nextPage > 0 ? nextPage : page;
         listLoading = true; listError = false; reviews = null; closeReviewModal(); renderTable();
@@ -256,6 +455,8 @@
         $('admin-review-next').addEventListener('click', function () { if (!this.disabled) loadList(page + 1); });
         $('admin-review-detail-close').addEventListener('click', function () { closeReviewModal(); });
         $('admin-review-confirm-cancel').addEventListener('click', function () { closeReviewModal(); });
+        replyEl('input').addEventListener('input', renderReplyForm);
+        replyEl('submit').addEventListener('click', createReply);
         ['admin-review-detail-modal', 'admin-review-confirm-modal'].forEach(function (id) {
             $(id).addEventListener('click', function (e) { if (e.target === $(id)) closeReviewModal(); });
             $(id).addEventListener('keydown', onModalKeydown);

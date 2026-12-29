@@ -28,9 +28,11 @@ async function getOwnerReview(pool,userId,productId){
     SELECT id FROM dbo.products WHERE id=@pid AND is_active=1;
     SELECT ${columns} FROM dbo.reviews WHERE user_id=@uid AND product_id=@pid;
     SELECT i.id,i.image_path,i.sort_order,i.status FROM dbo.review_images i JOIN dbo.reviews r ON r.id=i.review_id
-      WHERE r.user_id=@uid AND r.product_id=@pid ORDER BY i.sort_order,i.id;`);
+      WHERE r.user_id=@uid AND r.product_id=@pid ORDER BY i.sort_order,i.id;
+    SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.review_replies rr JOIN dbo.reviews r ON r.id=rr.review_id
+      WHERE r.user_id=@uid AND r.product_id=@pid) THEN 1 ELSE 0 END AS BIT) AS has_reply;`);
   if(!recordsets[0].length)throw new ReviewError(404,'REVIEW_PRODUCT_NOT_FOUND','Không tìm thấy sản phẩm');
-  return {review:recordsets[1].length?dto(recordsets[1][0],recordsets[2]):null,
+  return {review:recordsets[1].length?{...dto(recordsets[1][0],recordsets[2]),hasReply:!!recordsets[3][0].has_reply}:null,
     purchasedVariants:await getPurchasedProductVariants(pool,userId,productId)};
 }
 // onCommitting (lib/commit-hook.js) ở CẢ 2 đường commit, ngay trước commit: xoá -> result null; sửa -> dto trả về.
@@ -51,6 +53,11 @@ async function changeOwnerReview(pool,{userId,productId,reviewId,data,images=[],
       // +is_hidden CHỈ ở câu khoá này (snapshot audit REVIEW_DELETE qua ctx.before.review); GET /me vẫn dùng `columns`.
       .query(`SELECT ${columns},is_hidden FROM dbo.reviews WITH (UPDLOCK,HOLDLOCK) WHERE id=@rid AND user_id=@uid AND product_id=@pid;`)).recordset[0];
     if(!row)throw new ReviewError(404,'REVIEW_NOT_FOUND','Không tìm thấy đánh giá của bạn');
+    if(!removeReview){
+      const {has_reply}=(await new sql.Request(tx).input('rid',sql.Int,reviewId)
+        .query('SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.review_replies WHERE review_id=@rid) THEN 1 ELSE 0 END AS BIT) AS has_reply;')).recordset[0];
+      if(has_reply)throw new ReviewError(409,'REVIEW_REPLIED','Đánh giá đã có phản hồi từ nhân viên nên không thể chỉnh sửa');
+    }
     const existing=(await new sql.Request(tx).input('rid',sql.Int,reviewId)
       .query('SELECT id,image_path,sort_order,status FROM dbo.review_images WITH (UPDLOCK,HOLDLOCK) WHERE review_id=@rid ORDER BY sort_order,id;')).recordset;
     if(removeReview){

@@ -12,7 +12,7 @@ const serverDir = path.join(__dirname, '..');
 const MIGRATION = 'db/migrations/034_wishlists.sql';
 const VOUCHERS = 'db/migrations/032_vouchers.sql';
 const UID_PREFIX = 'verify-wishlists-' + process.pid + '-' + Date.now() + '-';
-const TYPES = ['back_in_stock', 'order_shipping', 'order_status', 'review_new', 'voucher_new'];
+const TYPES = ['back_in_stock', 'order_shipping', 'order_status', 'review_new', 'review_reply', 'voucher_new'];
 
 let pool, checks = 0;
 function check(name, value) { assert.ok(value, name); checks++; console.log('PASS: ' + name); }
@@ -113,7 +113,7 @@ async function main() {
       ['FK_wishlists_user', 'user_id', 'users', 'id', 'CASCADE', 'NO_ACTION'],
       ['FK_wishlists_variant_product', 'product_id', 'product_variants', 'product_id', 'NO_ACTION', 'NO_ACTION'],
       ['FK_wishlists_variant_product', 'variant_id', 'product_variants', 'id', 'NO_ACTION', 'NO_ACTION']]);
-    same('CK_notifications_type đủ 5 loại', first.types, TYPES);
+    same('CK_notifications_type đủ 6 loại', first.types, TYPES);
 
     const pair = await rows(`SELECT TOP 2 v.id, v.product_id FROM dbo.product_variants v
       WHERE v.product_id = (SELECT TOP 1 product_id FROM dbo.product_variants GROUP BY product_id HAVING COUNT(*) >= 2 ORDER BY product_id)

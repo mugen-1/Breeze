@@ -230,7 +230,7 @@
                 var bubble = node('div', 'breeze-support-message-content', row);
                 node('p', 'breeze-support-greeting', bubble).textContent = item.text;
                 if (!api.sameGroup(item, items[index + 1])) {
-                    var sender = bot || item.kind === 'admin' ? 'BREEZE' : tr('support.you');
+                    var sender = bot ? 'BREEZE' : tr(item.kind === 'admin' ? 'support.staff' : 'support.you');
                     var time = stamp(item.createdAt);
                     node('span', 'breeze-support-sender', bubble).textContent = sender + (time ? ' · ' + time : '');
                 }

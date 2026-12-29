@@ -29,6 +29,19 @@
         return pad(local.getUTCDate()) + '/' + pad(local.getUTCMonth()+1) + '/' + local.getUTCFullYear() +
             ' - ' + pad(local.getUTCHours()) + ':' + pad(local.getUTCMinutes());
     }
+    function timeNode(className, value) {
+        var el = text('time',className,timestamp(value));
+        if (value && Number.isFinite(new Date(value).getTime())) el.dateTime = new Date(value).toISOString();
+        return el;
+    }
+    function replyBlock(reply) {
+        var block = document.createElement('div'); block.className = 'pd-review-reply';
+        var header = document.createElement('div'); header.className = 'pd-review-reply-header';
+        header.appendChild(text('p','pd-review-reply-title',t('pd.reviewReplyTitle')));
+        header.appendChild(timeNode('pd-review-date',reply.repliedAt));
+        block.appendChild(header); block.appendChild(text('p','pd-review-reply-content',reply.content));
+        return block;
+    }
     function card(review) {
         var article = document.createElement('article'); article.className = 'pd-review-card';
         var header = document.createElement('div'); header.className = 'pd-review-card-header';
@@ -36,9 +49,7 @@
         var rating = text('span','pd-review-card-stars',stars(review.rating));
         rating.setAttribute('role','img'); rating.setAttribute('aria-label',t('pd.reviewStar',{n:review.rating}));
         header.appendChild(rating);
-        var time = text('time','pd-review-date',timestamp(review.createdAt));
-        if (review.createdAt && Number.isFinite(new Date(review.createdAt).getTime())) time.dateTime = new Date(review.createdAt).toISOString();
-        header.appendChild(time); article.appendChild(header);
+        header.appendChild(timeNode('pd-review-date',review.createdAt)); article.appendChild(header);
         var variant = review.variant || {};
         var variantText = [variant.color,variant.size ? t('pd.reviewVariantSize',{size:variant.size}) : ''].filter(Boolean).join(' / ');
         article.appendChild(text('p','pd-review-card-variant',t('pd.reviewVariantLabel',{variant:variantText || '—'})));
@@ -60,6 +71,9 @@
         if (owner && owner.isOwner === true && owner.id === review.id) {
             var actions = bridge.renderActions(owner); if (actions) article.appendChild(actions);
         }
+        (Array.isArray(review.replies) ? review.replies : []).forEach(function (reply) {
+            if (reply && typeof reply.content === 'string' && reply.content.trim()) article.appendChild(replyBlock(reply));
+        });
         return article;
     }
     function render() {

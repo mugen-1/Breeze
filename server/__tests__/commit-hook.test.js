@@ -133,6 +133,7 @@ function handle(q, p, d) {
     const { user_id, is_hidden, ...r } = d.reviews.find(x => x.id === p.rid && x.user_id === p.uid && x.product_id === p.pid) || {};
     return rs(r.id ? [r] : []);
   }
+  if (q.includes('EXISTS (SELECT 1 FROM dbo.review_replies WHERE review_id=@rid)')) return rs([{ has_reply: false }]);
   if (q.startsWith('SELECT id,image_path,sort_order,status FROM dbo.review_images')) {
     return rs(d.reviewImages.filter(i => i.review_id === p.rid).map(({ review_id, ...i }) => i));
   }

@@ -58,6 +58,7 @@ const DROP_DEPENDENTS_SQL = [
   "IF OBJECT_ID('dbo.support_messages','U') IS NOT NULL DROP TABLE dbo.support_messages;",
   "IF OBJECT_ID('dbo.support_conversations','U') IS NOT NULL DROP TABLE dbo.support_conversations;",
   "IF OBJECT_ID('dbo.support_admin_actors','U') IS NOT NULL DROP TABLE dbo.support_admin_actors;",
+  "IF OBJECT_ID('dbo.review_replies','U') IS NOT NULL DROP TABLE dbo.review_replies;",
   "IF OBJECT_ID('dbo.review_images','U') IS NOT NULL DROP TABLE dbo.review_images;",
   "IF OBJECT_ID('dbo.reviews','U') IS NOT NULL DROP TABLE dbo.reviews;",
   "IF OBJECT_ID('dbo.payment_transactions','U') IS NOT NULL DROP TABLE dbo.payment_transactions;",
@@ -186,6 +187,8 @@ const STEPS = [
     desc: 'Thả tim theo biến thể (wishlists) + loại thông báo back_in_stock; không sửa dữ liệu' },
   { type: 'sql', file: 'db/migrations/035_voucher_segments.sql',
     desc: 'CK_vouchers_audience nhận thêm nhóm khách walkin, occasional, loyal; không sửa dữ liệu' },
+  { type: 'sql', file: 'db/migrations/036_review_replies.sql',
+    desc: 'Bảng phản hồi đánh giá (review_replies) + loại thông báo review_reply; không sửa dữ liệu' },
 ];
 
 if (FRESH) {
@@ -207,7 +210,7 @@ let done = 0, skipped = 0;
 
 for (let idx = 0; idx < STEPS.length; idx++) {
   const step = STEPS[idx];
-  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032|033|034|035)_/.test(step.file)) {
+  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032|033|034|035|036)_/.test(step.file)) {
     skipped++;
     continue;
   }

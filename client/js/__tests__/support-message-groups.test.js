@@ -81,11 +81,14 @@ const continued = row => row.className.split(' ').includes('is-continuation');
     check('no "Hệ thống" label is shown to the customer', !text(bot.byClass('breeze-support-transcript')).includes('Hệ thống'));
     eq('customer and admin rows keep their look without avatar', [botRows[0], botRows[2]].map(row => [row.className, row.children.length]),
         [['breeze-support-chat-message breeze-support-chat-message--customer', 1], ['breeze-support-chat-message breeze-support-chat-message--admin', 1]]);
-    eq('admin caption stays BREEZE with time', caption(botRows[2]).textContent, 'BREEZE · ' + new Date(chat[2].createdAt).toLocaleString('vi-VN'));
+    eq('customer caption stays Bạn', caption(botRows[0]).textContent, 'Bạn · ' + new Date(chat[0].createdAt).toLocaleString('vi-VN'));
+    eq('staff caption is Nhân viên with time', caption(botRows[2]).textContent, 'Nhân viên · ' + new Date(chat[2].createdAt).toLocaleString('vi-VN'));
     bot.win.__i18n.current = 'en'; bot.doc.fire('langchange');
     botRows = bot.byClass('breeze-support-transcript').children;
     check('English redraw keeps BREEZE caption, never "System"', caption(botRows[1]).textContent.startsWith('BREEZE · ') &&
         !text(bot.byClass('breeze-support-transcript')).includes('System'));
+    eq('English redraw translates staff and customer captions', [botRows[2], botRows[0]].map(row => caption(row).textContent.split(' · ')[0]), ['Staff', 'You']);
+    eq('chat title and greeting sender stay BREEZE in English', [bot.byClass('breeze-support-brand').textContent, caption(bot.byClass('breeze-support-chat-message')).textContent], ['BREEZE', 'BREEZE']);
     eq('English redraw keeps the bot shape', botShape(botRows[1]), BOT);
     const oldRow = user.byClass('breeze-support-transcript').children[1];
     eq('old approved wording renders as the same bot message', botShape(oldRow), BOT);

@@ -14,6 +14,10 @@ function reviewVisibility({ productId, wasHidden, isHidden }) {
   const review = h => ({ product_id: productId == null ? null : productId, is_hidden: !!h });
   return { before: { review: review(wasHidden) }, after: { review: review(isHidden) } };
 }
+function reviewReply({ replyId, productId, before, after }) {
+  const reply = content => (content == null ? null : { reply: { id: replyId, product_id: productId == null ? null : productId, content } });
+  return { before: reply(before), after: reply(after) };
+}
 
 // ROLE_CHANGE (script CLI db/set-role.js, db/create-staff.js): khóa con `user` {email, role}; after có `source`.
 // oldRole null = tài khoản mới tạo (before = null). Cùng role -> null (KHÔNG ghi log). Không lưu mật khẩu / firebase_uid.
@@ -47,4 +51,4 @@ function reviewDelete(ctx) { // before của REVIEW_DELETE; after = null
   media: (ctx.before.images || []).map(i => i.image_path) };
 }
 
-module.exports = { blacklistChange, reviewVisibility, roleChange, reviewCreate, reviewUpdate, reviewDelete };
+module.exports = { blacklistChange, reviewVisibility, reviewReply, roleChange, reviewCreate, reviewUpdate, reviewDelete };

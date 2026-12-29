@@ -1,9 +1,9 @@
 'use strict';
-const { createForUser, createForReviewers, createForCustomers, removeForRef } = require('./notifications');
+const { createForUser, createForReviewers, createForCustomers, removeForRef, removeForReply } = require('./notifications');
 const { isSegment } = require('./customer-segments');
 
 const ORDER_TYPES = Object.freeze(['order_status', 'order_shipping']);
-const REVIEW_TYPES = Object.freeze(['review_new']);
+const REVIEW_TYPES = Object.freeze(['review_new', 'review_reply']);
 
 function orderCodeText(orderCode, orderId) {
   return String(orderCode === null || orderCode === undefined ? orderId : orderCode);
@@ -31,6 +31,10 @@ function notifyReviewCreated(tx, { reviewId, productId, rating }) {
   return createForReviewers(tx, { refId: reviewId, data: { productId, rating } });
 }
 
+function notifyReviewReplied(tx, { userId, reviewId, productId, replyId }) {
+  return createForUser(tx, { userId, type: 'review_reply', refId: reviewId, data: { productId, replyId } });
+}
+
 async function notifyVoucherCreated(tx, { voucherId, code, percentOff, maxDiscount, isActive, audience }) {
   if (isActive !== true) return 0;
   const options = { refId: voucherId, data: { code, percentOff, maxDiscount } };
@@ -47,7 +51,11 @@ function removeReviewNotifications(tx, reviewId) {
   return removeForRef(tx, REVIEW_TYPES, reviewId);
 }
 
+function removeReviewReplyNotification(tx, { reviewId, replyId }) {
+  return removeForReply(tx, { reviewId, replyId });
+}
+
 module.exports = {
-  orderCodeText, notifyOrderStatus, notifyOrderShipping, notifyReviewCreated, notifyVoucherCreated,
-  removeOrderNotifications, removeReviewNotifications,
+  orderCodeText, notifyOrderStatus, notifyOrderShipping, notifyReviewCreated, notifyReviewReplied, notifyVoucherCreated,
+  removeOrderNotifications, removeReviewNotifications, removeReviewReplyNotification,
 };

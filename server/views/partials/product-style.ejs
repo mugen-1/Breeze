@@ -486,12 +486,16 @@
     .pd-review-author { flex-basis: 100%; margin: 0; color: var(--c-ink); font: 500 15px/1.5 var(--font-ui); }
     .pd-review-card-stars { color: var(--c-ink); font-size: 20px; letter-spacing: 2px; white-space: nowrap; }
     .pd-review-date, .pd-review-card-variant { color: var(--c-muted); font: 13px/1.7 var(--font-ui); }
-    .pd-review-card-variant { margin: 14px 0 0; }
-    .pd-review-card-comment { margin: 14px 0 0; white-space: pre-wrap; color: var(--c-ink); font: 14px/1.8 var(--font-ui); }
+    .pd-review-card-variant { display: block; margin: 14px 0 0; }
+    .pd-review-card-comment { display: block; margin: 14px 0 0; white-space: pre-wrap; color: var(--c-ink); font: 14px/1.8 var(--font-ui); }
     .pd-review-card-images { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
     .pd-review-card-images a { display: block; max-width: 100%; }
     .pd-review-card-images a[hidden] { display: none; }
     .pd-review-card-images img { display: block; width: 96px; height: 96px; object-fit: cover; border: 1px solid var(--c-line); }
+    .pd-review-reply { min-width: 0; margin: 18px 0 0; }
+    .pd-review-reply-header { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
+    .pd-review-reply-title { margin: 0; color: var(--c-ink); font: 500 13px/1.7 var(--font-ui); }
+    .pd-review-reply-content { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--c-ink); font: 14px/1.8 var(--font-ui); }
     .pd-review-card-images a:focus-visible, .pd-reviews-page:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 3px; }
     .pd-reviews-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 20px; margin-top: 24px; font: 14px var(--font-ui); }
     .pd-reviews-page { min-height: 44px; padding: 10px 18px; border: 1px solid var(--c-line); background: transparent; color: var(--c-ink); cursor: pointer; font: 13px var(--font-ui); }

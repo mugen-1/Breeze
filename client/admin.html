@@ -28,6 +28,7 @@
     <link rel="stylesheet" href="css/admin-wishlist.css">
     <link rel="stylesheet" href="css/order-payment.css">
     <link rel="stylesheet" href="css/admin-notifications.css">
+    <link rel="stylesheet" href="css/admin-review-reply.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 </head>
@@ -1452,6 +1453,22 @@
                 <h4 data-i18n="adm.reviewImages">Hình ảnh đánh giá</h4>
                 <div id="admin-review-gallery" class="adm-review-gallery"></div>
             </div>
+            <section id="admin-review-reply" class="adm-review-reply" aria-labelledby="admin-review-reply-title" tabindex="-1" hidden>
+                <h4 id="admin-review-reply-title" data-i18n="adm.reviewReplyTitle">Phản hồi từ nhân viên</h4>
+                <div id="admin-review-reply-list"></div>
+                <p id="admin-review-reply-note" class="adm-review-reply-note" data-i18n="adm.reviewReplyHidden" hidden>Đánh giá đang ẩn nên không thể trả lời</p>
+                <div id="admin-review-reply-compose" hidden>
+                    <div class="fld adm-review-reply-form">
+                        <label for="admin-review-reply-input" data-i18n="adm.reviewReplyLabel">Nội dung phản hồi</label>
+                        <textarea id="admin-review-reply-input" rows="4" maxlength="1000" aria-describedby="admin-review-reply-count admin-review-reply-error"></textarea>
+                        <p id="admin-review-reply-count" class="adm-review-reply-count">0 / 1000</p>
+                    </div>
+                    <p id="admin-review-reply-error" class="adm-review-reply-error" role="alert"></p>
+                    <div class="adm-review-reply-actions">
+                        <button type="button" class="adm-btn small" id="admin-review-reply-submit" data-i18n="adm.reviewReplySend">Gửi phản hồi</button>
+                    </div>
+                </div>
+            </section>
         </div>
     </div>
     <div class="modal-backdrop adm-review-modal" id="admin-review-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="admin-review-confirm-title" aria-describedby="admin-review-confirm-message" tabindex="-1">

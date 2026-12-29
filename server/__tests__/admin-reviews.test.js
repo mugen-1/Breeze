@@ -28,7 +28,7 @@ class Request {
     }
     assert.match(q, /o.user_id=r.user_id AND o.status='completed' AND oi.product_id=r.product_id/);
     assert.doesNotMatch(q, /u.email|password|firebase_uid|token|payment_data/);
-    if (p.rid) return { recordsets: [state.rows.filter(r => r.id === p.rid), state.images] };
+    if (p.rid) return { recordsets: [state.rows.filter(r => r.id === p.rid), state.images, []] };
     assert.match(q, /ORDER BY r.created_at DESC,r.id DESC OFFSET/);
     const rows = state.rows.filter(r => p.hidden === null || r.is_hidden === p.hidden)
       .sort((a, b) => b.created_at - a.created_at || b.id - a.id);

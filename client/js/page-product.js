@@ -720,7 +720,8 @@
             REVIEW_INVALID_RATING:'pd.reviewChooseRating',REVIEW_INVALID_VARIANT:'pd.reviewChoosePurchased',
             REVIEW_INVALID_COMMENT:'pd.reviewInvalidComment',REVIEW_TOO_MANY_IMAGES:'pd.reviewImageLimit',
             REVIEW_INVALID_IMAGE:'pd.reviewInvalidImage',REVIEW_IMAGE_TOO_LARGE:'pd.reviewImageSize',
-            REVIEW_INVALID_IMAGES:'pd.reviewInvalidImages',REVIEW_NOT_FOUND:'pd.reviewNotFound'})[code] || 'pd.reviewRequestError';
+            REVIEW_INVALID_IMAGES:'pd.reviewInvalidImages',REVIEW_NOT_FOUND:'pd.reviewNotFound',
+            REVIEW_REPLIED:'pd.reviewReplied'})[code] || 'pd.reviewRequestError';
     }
     function publishOwnerReview() {
         renderReviewCta();
@@ -742,6 +743,11 @@
         } catch (error) { if (!silent && epoch === ownerEpoch && error.name !== 'AbortError') showReviewAccess('pd.reviewRequestError'); return null; }
         finally { if (epoch === ownerEpoch) ownerController = null; }
     }
+    function openOwnerReview(result,trigger) {
+        if (result.review.hasReply !== true) { openReview(result.review,trigger,result.purchasedVariants); return; }
+        showReviewAccess('pd.reviewReplied');
+        if (trigger.isConnected === false) reviewBtn.focus();
+    }
     async function requestReview(trigger,forceEdit) {
         if (!current || reviewBtn.disabled || reviewIsOpen || reviewChecking || reviewSubmitting || deleteSubmitting) return;
         trigger = trigger && trigger.focus ? trigger : reviewBtn;
@@ -754,7 +760,7 @@
             if (forceEdit || ownerReview || reviewKnownExists) {
                 var owned = await refreshOwnerReview(false);
                 if (epoch !== reviewRequestEpoch || !owned) return;
-                if (owned.review) openReview(owned.review,trigger,owned.purchasedVariants);
+                if (owned.review) openOwnerReview(owned,trigger);
                 else showReviewAccess('pd.reviewNotFound');
                 return;
             }
@@ -765,7 +771,7 @@
             reviewKnownExists = result.hasReviewed === true;
             if (reviewKnownExists) {
                 var existing = await refreshOwnerReview(false);
-                if (epoch === reviewRequestEpoch && existing && existing.review) openReview(existing.review,trigger,existing.purchasedVariants);
+                if (epoch === reviewRequestEpoch && existing && existing.review) openOwnerReview(existing,trigger);
                 return;
             }
             if (result.canReview !== true || !Array.isArray(result.purchasedVariants) || !result.purchasedVariants.length) {
@@ -934,7 +940,7 @@
         renderActions: function (review) {
             if (!isOwnerReview(review)) return null;
             var actions = document.createElement('div'); actions.className = 'pd-review-actions';
-            ['edit', 'delete'].forEach(function (action) {
+            (review.hasReply === true ? ['delete'] : ['edit', 'delete']).forEach(function (action) {
                 var button = document.createElement('button'); button.type = 'button';
                 button.className = 'pd-review-owner-action';
                 reviewLabel(button, 'com.' + action);
@@ -1124,6 +1130,10 @@
             if (epoch !== reviewSubmitEpoch) return;
             if (!response.ok || response.status !== (editing ? 200 : 201) || !Number.isInteger(result.id) || result.id < 1 || editing && result.id !== editId) {
                 if (result.code === 'REVIEW_ALREADY_EXISTS') { reviewKnownExists = true; reviewCanCreate = false; renderReviewCta(); }
+                if (result.code === 'REVIEW_REPLIED') {
+                    document.dispatchEvent(new CustomEvent('breeze:review-changed',{detail:{productId:current.id,action:'replied'}}));
+                    refreshOwnerReview(true);
+                }
                 var key = reviewErrorKey(result.code,response.status);
                 if (response.status === 401 || result.code === 'REVIEW_NOT_ELIGIBLE') { closeReview(); showReviewAccess(key); return; }
                 if (reviewIsOpen) showReviewFeedback(key); else showReviewAccess(key);

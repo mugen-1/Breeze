@@ -61,6 +61,9 @@ async function main(){
       fixtures.push({...row,createdAt:date.toISOString(),hidden:i>=12,uid});
     }
     await pool.request().input('vid',sql.Int,p.m).query("UPDATE dbo.product_variants SET size=N'XL' WHERE id=@vid;");
+    for(const [index,content] of [[0,'Trả lời A1'],[2,'Trả lời C1'],[0,'Trả lời A2\nDòng hai'],[12,'Trả lời của đánh giá ẩn']])
+      await pool.request().input('rid',sql.Int,fixtures[index].id).input('content',sql.NVarChar(1000),content)
+        .query("INSERT INTO dbo.review_replies(review_id,content,replied_by,replied_role) VALUES(@rid,@content,987654321,'staff');");
     const before=(await pool.request().query('SELECT * FROM dbo.reviews ORDER BY id; SELECT * FROM dbo.review_images ORDER BY id; SELECT * FROM dbo.users ORDER BY id; SELECT * FROM dbo.orders ORDER BY id; SELECT * FROM dbo.order_items ORDER BY id; SELECT * FROM dbo.product_variants ORDER BY id;')).recordsets;
     require.cache[require.resolve('../db')].exports={...db,getPool:async()=>({request(){reads++;return pool.request();}})};
     const app=express();app.use('/api/products',require('../routes/products'));app.use('/review-images',express.static(directory));
@@ -98,6 +101,10 @@ async function main(){
       same('images retain original sort order and only their review association',row.images,fixture.images.map(({url})=>({url})));
       check('public images are capped at five safe upload URLs',row.images.length<=5&&row.images.every(i=>/^\/review-images\/[a-f0-9]{32}\.webp$/.test(i.url)));
     }
+    const repliesOf=index=>all.find(row=>row.id===fixtures[index].id).replies;
+    same('replies belong to their review, oldest first',[0,1,2].map(index=>repliesOf(index).map(reply=>reply.content)),[['Trả lời A1','Trả lời A2\nDòng hai'],[],['Trả lời C1']]);
+    check('replies expose only content and time',all.every(row=>row.replies.every(reply=>Object.keys(reply).sort().join()==='content,repliedAt'&&!Number.isNaN(Date.parse(reply.repliedAt)))));
+    check('reply author and hidden review replies stay private',!/987654321|staff|replied_|đánh giá ẩn/.test(JSON.stringify(all)));
     check('timestamps are ISO UTC data',all.every(row=>row.createdAt===fixtures.find(f=>f.id===row.id).createdAt));
     const nullName=all.find(row=>row.id===fixtures[1].id);check('missing name and comment remain null without inventing content',nullName.displayName===null&&nullName.comment===null);
     check('public DTO exposes no email, phone, Firebase UID or internal ownership IDs',!JSON.stringify(all).match(/PRIVATE_|firebase|user_id|order_item_id|email|phone|token/));

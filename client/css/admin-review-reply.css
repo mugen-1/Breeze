@@ -1,0 +1,24 @@
+.adm-review-modal .adm-review-reply { margin-top: 24px; padding: 20px 0 0; border-top: 1px solid var(--c-line); color: var(--c-ink); }
+.adm-review-reply:focus { outline: none; }
+#admin-review-detail-images h4,
+.adm-review-reply h4 { display: block; margin: 0 0 12px; padding: 0; border: none !important; color: var(--c-ink) !important; font-size: 16px; font-weight: 600; text-transform: none; }
+.adm-review-reply p { margin: 0; line-height: 1.6; }
+.adm-review-reply-note { color: var(--c-muted); font-size: 13px; }
+.adm-review-reply-list { margin: 0 0 20px; padding: 0; list-style: none; }
+.adm-review-reply-item { padding: 14px 0; border-bottom: 1px solid var(--c-line); }
+.adm-review-reply-item:first-child { padding-top: 0; }
+.adm-review-reply .adm-review-reply-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; font-size: 13px; }
+.adm-review-reply-meta .pill { flex-shrink: 0; text-transform: none; }
+.adm-review-reply-date { color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.adm-review-reply-content { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.adm-review-reply .adm-review-reply-form { margin-bottom: 0; }
+.adm-review-reply-form textarea { display: block; max-width: 100%; min-height: 110px; background: var(--c-bg); line-height: 1.6; }
+.adm-review-reply-form textarea:disabled { background: var(--c-surface); color: var(--c-muted); cursor: not-allowed; }
+.adm-review-reply-form textarea:focus-visible,
+.adm-review-reply .adm-btn:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.adm-review-reply .adm-review-reply-count { margin-top: 4px; color: var(--c-muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.adm-review-reply .adm-review-reply-question { margin-top: 12px; font-weight: 500; }
+.adm-review-reply .adm-review-reply-error { margin-top: 12px; padding: 10px 14px; background: var(--c-danger-bg); color: var(--c-danger-text); font-size: 13px; overflow-wrap: anywhere; }
+.adm-review-reply .adm-review-reply-error:empty { margin: 0; padding: 0; }
+.adm-review-reply-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.adm-review-reply .adm-btn { min-height: 44px; max-width: 100%; }

@@ -284,9 +284,9 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
     if (!m) throw new Error('KHÔNG cắt được ' + name + ' từ server/lib/audit.js — test phải FAIL');
     return [...m[1].matchAll(/'([A-Za-z_]+)'/g)].map(x => x[1]);
   };
-  eq('33 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [33, block('ACTIONS')]);
+  eq('36 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [36, block('ACTIONS')]);
   eq('ENTITY_TYPES khớp server', r.util.ENTITY_TYPES, block('ENTITY_TYPES'));
-  eq('ô chọn hành động: Tất cả + 33 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
+  eq('ô chọn hành động: Tất cả + 36 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
   const UI = r.i18n.UI;
   const used = new Set([...auditJs.matchAll(/'(admAudit\.[A-Za-z]+)'/g)].map(m => m[1])
     .concat([...html.matchAll(/data-i18n(?:-[a-z]+)?="(admAudit\.[A-Za-z.]+)"/g)].map(m => m[1]))

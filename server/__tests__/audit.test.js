@@ -28,8 +28,9 @@ const SUPPLY_ACTIONS = ['SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_STATUS',
 const VOUCHER_ACTIONS = ['VOUCHER_CREATE', 'VOUCHER_UPDATE', 'VOUCHER_STATUS', 'VOUCHER_DELETE'];
 
 test('ACTIONS / ENTITY_TYPES đúng danh sách, không sửa được', () => {
-  assert.equal(ACTIONS.length, 33);
+  assert.equal(ACTIONS.length, 36);
   assert.ok(ACTIONS.includes('ORDER_DELETE') && ACTIONS.includes('REVIEW_DELETE'));
+  assert.deepEqual(ACTIONS.slice(ACTIONS.indexOf('REVIEW_DELETE') + 1, -17), ['REVIEW_REPLY_CREATE', 'REVIEW_REPLY_UPDATE', 'REVIEW_REPLY_DELETE'], '3 action phản hồi ngay sau REVIEW_DELETE');
   assert.deepEqual(ACTIONS.slice(-17, -7), SUPPLY_ACTIONS, '10 action nhà cung cấp / phiếu nhập ngay trước 3 action flash');
   assert.deepEqual(ACTIONS.slice(-7, -4), ['FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP'], '3 action flash ngay trước 4 action voucher');
   assert.deepEqual(ACTIONS.slice(-4), VOUCHER_ACTIONS, '4 action voucher ở cuối danh sách');

@@ -56,12 +56,13 @@ class Request {
     if (q.startsWith('SELECT id FROM dbo.products WHERE id=@pid AND is_active=1; SELECT ')) { // GET /me
       const mine = d.reviews.filter(r => r.user_id === p.uid && r.product_id === p.pid);
       const sets = [d.products.filter(x => x.id === p.pid).map(x => ({ id: x.id })), mine.map(r => pick(r, colsOf(q.split('; ')[1]))),
-        d.images.filter(i => mine.some(r => r.id === i.review_id)).sort(bySort).map(i => pick(i, colsOf(q.split('; ')[2]).map(c => c.replace(/^i\./, ''))))];
+        d.images.filter(i => mine.some(r => r.id === i.review_id)).sort(bySort).map(i => pick(i, colsOf(q.split('; ')[2]).map(c => c.replace(/^i\./, '')))), [{ has_reply: false }]];
       return { recordset: sets[0], recordsets: sets };
     }
     if (q.startsWith('SELECT ') && q.endsWith(' FROM dbo.reviews WITH (UPDLOCK,HOLDLOCK) WHERE id=@rid AND user_id=@uid AND product_id=@pid;')) {
       return rs(d.reviews.filter(r => r.id === p.rid && r.user_id === p.uid && r.product_id === p.pid).map(r => pick(r, colsOf(q))));
     }
+    if (q.includes('EXISTS (SELECT 1 FROM dbo.review_replies WHERE review_id=@rid)')) return rs([{ has_reply: false }]);
     if (q.startsWith('SELECT id,image_path,sort_order,status FROM dbo.review_images WITH (UPDLOCK,HOLDLOCK) WHERE review_id=@rid')) {
       return rs(d.images.filter(i => i.review_id === p.rid).sort(bySort).map(i => pick(i, colsOf(q))));
     }
@@ -236,7 +237,7 @@ const OLD = {
   } },
   'delete': {"status":200,"body":{"status":"success"}},
   'me': { "status": 200, "body": {
-    "review": {"id":91,"productId":7,"isOwner":true,"rating":4,"comment":"Ban đầu","variant":{"id":71,"orderItemId":11,"size":"M","color":"Đen"},"images":[{"id":10,"url":"/review-images/00000000000000000000000000000001.webp"},{"id":11,"url":"/review-images/00000000000000000000000000000002.webp"}],"createdAt":"2026-11-16T01:00:00.000Z","updatedAt":"2026-11-16T01:00:00.000Z"},
+    "review": {"id":91,"productId":7,"isOwner":true,"rating":4,"comment":"Ban đầu","variant":{"id":71,"orderItemId":11,"size":"M","color":"Đen"},"images":[{"id":10,"url":"/review-images/00000000000000000000000000000001.webp"},{"id":11,"url":"/review-images/00000000000000000000000000000002.webp"}],"createdAt":"2026-11-16T01:00:00.000Z","updatedAt":"2026-11-16T01:00:00.000Z","hasReply":false},
     "purchasedVariants": [{"order_item_id":11,"variant_id":71,"size_snapshot":"M","color_snapshot":"Đen"},{"order_item_id":12,"variant_id":72,"size_snapshot":"L","color_snapshot":"Trắng"}],
   } },
   'create-401': {"status":401,"body":{"status":"error","message":"Thiếu token. Gửi header: Authorization: Bearer <idToken>"}},
@@ -348,7 +349,7 @@ test('REVIEW_DELETE (đánh giá đang bị ẩn, nội dung XSS) -> JSON y như
   assert.deepEqual([db.reviews.map(x => x.id), files()], [[92], [keep]]);
 });
 
-test('GET /me: JSON y như bản cũ (không lộ is_hidden dù câu khoá của sửa/xoá đã chọn thêm cột), không ghi log', async () => {
+test('GET /me: JSON y như bản cũ, thêm hasReply (không lộ is_hidden dù câu khoá của sửa/xoá đã chọn thêm cột), không ghi log', async () => {
   db.reviews[0].is_hidden = true;
   const r = await sameAsOld('me', () => call('GET', '/api/products/7/reviews/me'));
   assert.equal(r.status, 200);

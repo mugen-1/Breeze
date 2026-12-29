@@ -6,8 +6,8 @@ const {EventEmitter}=require('node:events'),notify=require('./helpers/fake-notif
 let state,server,base,directory,png,published,unsubscribe;
 const result=recordset=>({recordset,recordsets:[recordset]});
 class Transaction extends EventEmitter{
-  async begin(){this.rows=structuredClone(state.rows);this.images=structuredClone(state.images);this.notifications=structuredClone(state.notifications);}
-  async commit(){if(this.dirty&&state.failCommit)throw Error('PRIVATE commit');state.rows=this.rows;state.images=this.images;state.notifications=this.notifications;this.emit('commit');}
+  async begin(){this.rows=structuredClone(state.rows);this.images=structuredClone(state.images);this.notifications=structuredClone(state.notifications);this.replies=structuredClone(state.replies);}
+  async commit(){if(this.dirty&&state.failCommit)throw Error('PRIVATE commit');state.rows=this.rows;state.images=this.images;state.notifications=this.notifications;state.replies=this.replies;this.emit('commit');}
   async rollback(){state.rollbacks++;this.emit('rollback');}
 }
 class Request{
@@ -19,8 +19,9 @@ class Request{
     if(q.startsWith('MERGE dbo.users'))return result([{id:p.uid==='other'?2:1,role:'customer'}]);
     state.queries.push({q,p});
     if(q.startsWith('SELECT id FROM dbo.users'))return result([{id:p.uid}]);
-    if(q.startsWith('SELECT id FROM dbo.products'))return {recordsets:[p.pid===7?[{id:7}]:[],rows.filter(r=>r.user_id===p.uid&&r.product_id===p.pid),images.filter(i=>rows.some(r=>r.id===i.review_id&&r.user_id===p.uid&&r.product_id===p.pid))]};
+    if(q.startsWith('SELECT id FROM dbo.products'))return {recordsets:[p.pid===7?[{id:7}]:[],rows.filter(r=>r.user_id===p.uid&&r.product_id===p.pid),images.filter(i=>rows.some(r=>r.id===i.review_id&&r.user_id===p.uid&&r.product_id===p.pid)),[{has_reply:state.replies.some(x=>rows.some(r=>r.id===x.review_id&&r.user_id===p.uid&&r.product_id===p.pid))}]]};
     if(q.startsWith('SELECT id,product_id'))return result(rows.filter(r=>r.id===p.rid&&r.user_id===p.uid&&r.product_id===p.pid));
+    if(q==='SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.review_replies WHERE review_id=@rid) THEN 1 ELSE 0 END AS BIT) AS has_reply;'){assert.ok(this.tx);return result([{has_reply:this.tx.replies.some(x=>x.review_id===p.rid)}]);}
     if(q.startsWith('SELECT id,image_path'))return result(images.filter(i=>i.review_id===p.rid).sort((a,b)=>a.sort_order-b.sort_order));
     if(q.startsWith('WITH purchased')){assert.match(q,/o.user_id = @uid AND o.status = 'completed' AND oi.product_id = @pid/);return result(state.purchases.filter(i=>i.user_id===p.uid&&i.product_id===p.pid&&i.status==='completed'));}
     if(q.includes('dbo.notifications')&&state.failNotify)throw Error('PRIVATE notification');
@@ -34,7 +35,7 @@ class Request{
     if(q.startsWith('DELETE FROM dbo.review_images')){this.tx.images=images.filter(i=>!(i.id===p.image&&i.review_id===p.rid));return result([]);}
     if(q.startsWith('UPDATE dbo.review_images')){images.find(i=>i.id===p.image&&i.review_id===p.rid).sort_order=p.sort;return result([]);}
     if(q.startsWith('INSERT INTO dbo.review_images')){if(state.failMetadata)throw Object.assign(Error('PRIVATE metadata'),{code:'EREQUEST'});const id=++state.imageId;images.push({id,review_id:p.rid,image_path:p.url,sort_order:p.sort});return result([{id}]);}
-    if(q.startsWith('DELETE FROM dbo.reviews')){if(state.failDelete)throw Error('PRIVATE delete');this.tx.rows=rows.filter(r=>!(r.id===p.rid&&r.user_id===p.uid));this.tx.images=images.filter(i=>i.review_id!==p.rid);return result([]);}
+    if(q.startsWith('DELETE FROM dbo.reviews')){if(state.failDelete)throw Error('PRIVATE delete');this.tx.rows=rows.filter(r=>!(r.id===p.rid&&r.user_id===p.uid));this.tx.images=images.filter(i=>i.review_id!==p.rid);this.tx.replies=this.tx.replies.filter(x=>x.review_id!==p.rid);return result([]);}
     if(q.startsWith('INSERT INTO dbo.audit_logs'))return result([{id:'1'}]);
     throw Error('Unexpected test SQL '+q);
   }
@@ -51,7 +52,7 @@ beforeEach(async()=>{
   const row={id:91,user_id:1,product_id:7,variant_id:71,order_item_id:11,size_snapshot:'M',color_snapshot:'Đen lúc mua',rating:4,comment:'Ban đầu',is_hidden:false,created_at:new Date('2020-01-01T00:00:00Z'),updated_at:new Date('2020-01-01T00:00:00Z')};
   published=[];
   const notice=(id,user,type,ref)=>({id:String(id),user_id:user,type,ref_id:String(ref),data:{}});
-  state={notifications:[notice(1,5,'review_new',91),notice(2,6,'review_new',91),notice(3,5,'review_new',92),notice(4,6,'review_new',92),notice(5,1,'order_status',91)],rows:[row,{...row,id:92,user_id:2}],images:[],imageId:100,queries:[],rollbacks:0,purchases:[{user_id:1,product_id:7,status:'completed',variant_id:71,order_item_id:11,size_snapshot:'XL mới',color_snapshot:'Tên màu mới'},
+  state={replies:[],notifications:[notice(1,5,'review_new',91),notice(2,6,'review_new',91),notice(3,5,'review_new',92),notice(4,6,'review_new',92),notice(5,1,'order_status',91)],rows:[row,{...row,id:92,user_id:2}],images:[],imageId:100,queries:[],rollbacks:0,purchases:[{user_id:1,product_id:7,status:'completed',variant_id:71,order_item_id:11,size_snapshot:'XL mới',color_snapshot:'Tên màu mới'},
     {user_id:1,product_id:7,status:'completed',variant_id:72,order_item_id:12,size_snapshot:'L',color_snapshot:'Trắng'}]};
   for(let i=0;i<4;i++)state.images.push({id:10+i,review_id:91,image_path:await media.storage.save(png),sort_order:i});
   state.images.push({id:20,review_id:92,image_path:await media.storage.save(png),sort_order:0});
@@ -120,4 +121,61 @@ test('editing a review neither creates nor removes notifications',async()=>{
   assert.equal((await call('PATCH',{rating:2,variant_id:71,remove_image_ids:[10]},{files:[{}]})).status,200);
   assert.deepEqual(state.notifications,before);
   assert.deepEqual(published,[]);
+});
+
+const reply=(id=1,review_id=91)=>state.replies.push({id,review_id,content:'Cảm ơn bạn',replied_by:5,replied_role:'staff'});
+test('replied review cannot be edited: 409, nothing saved, no image written',async t=>{
+  reply();
+  const saved=[],save=media.storage.save;t.mock.method(media.storage,'save',buffer=>{saved.push(buffer);return save(buffer);});
+  const before=structuredClone({rows:state.rows,images:state.images}),files=await fs.readdir(directory);
+  const r=await call('PATCH',{rating:5,variant_id:71,comment:'Mới',remove_image_ids:[10]},{files:[{}]});
+  assert.equal(r.status,409);
+  assert.equal(r.body.code,'REVIEW_REPLIED');
+  assert.equal(r.body.message,'Đánh giá đã có phản hồi từ nhân viên nên không thể chỉnh sửa');
+  assert.equal(saved.length,0);
+  assert.deepEqual({rows:state.rows,images:state.images},before);
+  assert.deepEqual(await fs.readdir(directory),files);
+  assert.ok(!state.queries.some(({q})=>/^(UPDATE|DELETE|INSERT)/.test(q)));
+  const at=text=>state.queries.findIndex(({q})=>q.includes(text));
+  assert.ok(at('FROM dbo.reviews WITH (UPDLOCK,HOLDLOCK)')>=0&&at('FROM dbo.reviews WITH (UPDLOCK,HOLDLOCK)')<at('dbo.review_replies'));
+});
+test('replied review can still be deleted by its owner',async()=>{
+  reply();
+  reply(2);reply(3,92);
+  assert.equal((await call('DELETE')).status,200);
+  assert.deepEqual(state.rows.map(r=>r.id),[92]);
+  assert.deepEqual(state.replies.map(r=>r.id),[3]);
+});
+test('reply on another review does not block editing',async()=>{
+  reply(1,92);
+  assert.equal((await call('GET')).body.review.hasReply,false);
+  assert.equal((await call()).status,200);
+});
+test('owner GET reports hasReply without the reply content; PATCH result has no hasReply',async()=>{
+  assert.equal((await call('GET')).body.review.hasReply,false);
+  reply();
+  const r=await call('GET');
+  assert.equal(r.body.review.hasReply,true);
+  assert.doesNotMatch(JSON.stringify(r.body),/Cảm ơn bạn|has_reply|replied_/);
+});
+test('one remaining reply still blocks editing; removing all makes the review editable again',async()=>{
+  reply(1);reply(2);
+  assert.equal((await call()).status,409);
+  state.replies.shift();
+  assert.equal((await call()).body.code,'REVIEW_REPLIED');
+  assert.equal((await call('GET')).body.review.hasReply,true);
+  state.replies.shift();
+  const r=await call();
+  assert.equal(r.status,200);
+  assert.ok(!Object.hasOwn(r.body,'hasReply'));
+  assert.equal((await call('GET')).body.review.hasReply,false);
+});
+test('owner delete of a replied review removes both review_new and review_reply notifications of that review only',async()=>{
+  reply();
+  reply(2);
+  const notice=(id,user,ref,replyId)=>({id,user_id:user,type:'review_reply',ref_id:ref,data:{productId:7,replyId}});
+  state.notifications.push(notice('6',1,'91',1),notice('7',2,'92',3),notice('8',1,'91',2));
+  assert.equal((await call('DELETE')).status,200);
+  assert.deepEqual(remaining(),['3','4','5','7']);
+  assert.deepEqual(published.map(item=>item.userId).sort(),[1,5,6]);
 });

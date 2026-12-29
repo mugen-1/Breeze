@@ -45,22 +45,30 @@ const LIST_SQL=`
     WHERE ${visible} ORDER BY r.created_at DESC,r.id DESC;
   SELECT i.review_id,i.image_path,i.sort_order FROM dbo.review_images i
     JOIN @selected p ON p.id=i.review_id JOIN dbo.reviews r ON r.id=p.id
-    WHERE ${visible} AND ${readyImage} ORDER BY i.review_id,i.sort_order,i.id;`;
+    WHERE ${visible} AND ${readyImage} ORDER BY i.review_id,i.sort_order,i.id;
+  SELECT rr.review_id,rr.content,rr.created_at FROM dbo.review_replies rr
+    JOIN @selected p ON p.id=rr.review_id JOIN dbo.reviews r ON r.id=p.id
+    WHERE ${visible} ORDER BY rr.review_id,rr.id;`;
 async function getPublicReviews(pool,productId,options) {
   const {page,limit,rating,hasImages}=options;
   const {recordsets}=await pool.request().input('pid',sql.Int,productId).input('page',sql.Int,page)
     .input('limit',sql.Int,limit).input('rating',sql.TinyInt,rating).input('hasImages',sql.Bit,hasImages).query(LIST_SQL);
   if(!recordsets[0].length)throw new ReviewError(404,'REVIEW_PRODUCT_NOT_FOUND','Không tìm thấy sản phẩm');
-  const [,[summary],[meta],rows,images]=recordsets;
+  const [,[summary],[meta],rows,images,replies]=recordsets;
   const grouped=new Map();
   for(const image of images){
     if(!imageUrl.test(image.image_path))continue;
     if(!grouped.has(image.review_id))grouped.set(image.review_id,[]);
     const list=grouped.get(image.review_id);if(list.length<5)list.push({url:image.image_path});
   }
+  const repliesByReview=new Map();
+  for(const reply of replies){
+    if(!repliesByReview.has(reply.review_id))repliesByReview.set(reply.review_id,[]);
+    repliesByReview.get(reply.review_id).push({content:reply.content,repliedAt:reply.created_at});
+  }
   return {reviews:rows.map(row=>({id:row.id,productId,rating:row.rating,comment:row.comment,
     displayName:row.display_name?.trim()||null,variant:{id:row.variant_id,size:row.size_snapshot,color:row.color_snapshot},
-    images:grouped.get(row.id)||[],createdAt:row.created_at,updatedAt:row.updated_at})),
+    images:grouped.get(row.id)||[],replies:repliesByReview.get(row.id)||[],createdAt:row.created_at,updatedAt:row.updated_at})),
     summary:{averageRating:summary.average_rating==null?null:Math.round(summary.average_rating*10)/10,
       totalReviews:summary.total_reviews,ratingCounts:Object.fromEntries([1,2,3,4,5].map(n=>[String(n),summary['rating_'+n]])),
       reviewsWithImages:summary.reviews_with_images},

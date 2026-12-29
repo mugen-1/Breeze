@@ -770,6 +770,67 @@ function click(row, extra) {
     }
 
     {
+        const reply = (id, refId, data, product, extra) => Object.assign({ id: String(id), type: 'review_reply', refId, data, read: false,
+            createdAt: ago(5 * 60 * 1000), product }, extra || {});
+        const texts = r => r.rows().map(x => x.querySelector('.notif-text').textContent);
+        const hrefs = r => r.rows().map(x => x.getAttribute('href'));
+        const openWith = async items => {
+            const r = setup();
+            r.state.unread = { notifications: items.length, support: 0 };
+            r.state.list = page(items, null, items.length);
+            r.login({ uid: 'u1' });
+            await wait();
+            r.open();
+            await wait();
+            return r;
+        };
+        {
+            const r = await openWith([
+                reply(9, '91', { productId: 12, replyId: 1 }, { name: 'Áo X', nameEn: 'Shirt X' }),
+                reply(8, '92', { productId: 0, replyId: 2 }, { name: 'Túi Y', nameEn: '' }, { read: true }),
+                reply(7, '93', { productId: 13, replyId: 3 }, null),
+                reply(6, '94', { productId: 13, replyId: 4 }, { name: '  ', nameEn: '' }),
+                order(5, 'confirmed')
+            ]);
+            const generic = 'Đánh giá của bạn có phản hồi từ nhân viên';
+            eq('phản hồi đánh giá: câu tiếng Việt, thiếu tên thì dùng câu chung', texts(r).slice(0, 4), [
+                'Đánh giá của bạn về Áo X có phản hồi từ nhân viên', 'Đánh giá của bạn về Túi Y có phản hồi từ nhân viên', generic, generic]);
+            eq('phản hồi đánh giá: biểu tượng comment', r.rows().map(x => x.querySelector('.notif-icon').querySelector('i').className),
+                ['fa fa-comment', 'fa fa-comment', 'fa fa-comment', 'fa fa-comment', 'fa fa-shopping-bag']);
+            eq('phản hồi đánh giá: mở trang sản phẩm, không kèm biến thể, productId = 0 hợp lệ', hrefs(r).slice(0, 4),
+                ['product.html?id=12', 'product.html?id=0', 'product.html?id=13', 'product.html?id=13']);
+            eq('phản hồi đánh giá: chưa đọc / đã đọc như các loại khác', r.rows().map(x => x.classList.contains('is-unread')).slice(0, 2), [true, false]);
+            eq('phản hồi đánh giá: loại cũ không đổi', [texts(r)[4], hrefs(r)[4]], ['Đơn hàng #BR5 đã được xác nhận', r.win.BreezeRoutes.to('orders', { order: '105' })]);
+            I18N.current = 'en';
+            r.doc.fire('langchange');
+            eq('phản hồi đánh giá: câu tiếng Anh, thiếu tên tiếng Anh thì dùng tên tiếng Việt', texts(r).slice(0, 3), [
+                'Your review of Shirt X has a reply from our staff', 'Your review of Túi Y has a reply from our staff', 'Your review has a reply from our staff']);
+            I18N.current = 'vi';
+            r.doc.fire('langchange');
+            const post = defer();
+            r.state.handler = c => c.method === 'POST' ? post.promise : undefined;
+            const event = click(r.rows()[0]);
+            check('bấm phản hồi đánh giá: chặn điều hướng, chờ đánh dấu đã đọc', event.prevented && r.location.href === '');
+            eq('đánh dấu đã đọc đúng thông báo phản hồi', r.calls().filter(c => c.method === 'POST').map(c => c.url), ['/api/notifications/9/read']);
+            post.resolve({ id: '9', unread: 2 });
+            await wait();
+            eq('sau đó sang trang sản phẩm', r.location.href, 'product.html?id=12');
+        }
+        {
+            const hostile = '<img src=x onerror=alert(1)>', product = { name: 'Áo X', nameEn: 'Shirt X' };
+            const bad = [{ productId: 'abc', replyId: 6 }, { productId: '12', replyId: 6 }, { productId: -1, replyId: 6 }, { productId: 1.5, replyId: 6 }, { productId: 2147483648, replyId: 6 }, { replyId: 6 }, {}, null];
+            const r = await openWith([reply(20, '91', { productId: 12, replyId: 5 }, { name: hostile, nameEn: hostile })]
+                .concat(bad.map((data, i) => reply(19 - i, '92', data, product)), [Object.assign(order(3, 'confirmed'), { type: 'review_other' })]));
+            eq('tên có thẻ HTML chỉ hiện là chữ', texts(r)[0], 'Đánh giá của bạn về ' + hostile + ' có phản hồi từ nhân viên');
+            check('phản hồi đánh giá: dữ liệu từ server không bao giờ thành thẻ HTML', r.panel.querySelector('img') === null);
+            eq('productId sai hoặc thiếu -> mở trang chủ; loại lạ bị bỏ qua', hrefs(r).slice(1), bad.map(() => r.win.BreezeRoutes.to('index')));
+        }
+        ['notif.reply.new', 'notif.reply.generic'].forEach(k =>
+            check('đủ vi và en, hai bản khác nhau: ' + k, !!I18N.UI.vi[k] && !!I18N.UI.en[k] && I18N.UI.vi[k] !== I18N.UI.en[k]));
+        check('chuông quản trị không có review_reply', !/review_reply/.test(read('client/js/admin-notifications.js')));
+    }
+
+    {
         const source = read('client/js/admin-notifications.js');
         check('chuông quản trị không hiện thông báo có hàng', !/back_in_stock/.test(source) && /ITEM_VIEW = \{ review_new: 'reviews' \}/.test(source));
     }

@@ -3,6 +3,7 @@ const { sql } = require('../db');
 const { parseId } = require('./review-create');
 const { ReviewError } = require('./review-media');
 const { commitHook } = require('./commit-hook');
+const { REPLIES_SQL, repliesDto } = require('./review-reply');
 
 function parseAdminQuery(query = {}) {
   const page = query.page === undefined ? 1 : parseId(query.page, 1);
@@ -54,12 +55,14 @@ async function listAdminReviews(pool, { page, limit, status }) {
   return { page: meta.page, limit, total: meta.total, totalPages: Math.ceil(meta.total / limit), reviews: recordsets[1].map(dto) };
 }
 // Chỉ ảnh 'ready': ảnh pending/failed chưa có file WebP để hiển thị.
-async function adminReviewDetail(pool, id) {
+async function adminReviewDetail(pool, id, actor) {
   const { recordsets } = await pool.request().input('rid', sql.Int, id).query(`
     SELECT ${columns} ${joins} WHERE r.id=@rid;
-    SELECT TOP(5) image_path,sort_order FROM dbo.review_images WHERE review_id=@rid AND status='ready' ORDER BY sort_order,id;`);
+    SELECT TOP(5) image_path,sort_order FROM dbo.review_images WHERE review_id=@rid AND status='ready' ORDER BY sort_order,id;
+    ${REPLIES_SQL}`);
   if (!recordsets[0].length) throw new ReviewError(404, 'REVIEW_NOT_FOUND', 'Không tìm thấy đánh giá');
-  return { ...dto(recordsets[0][0]), images: recordsets[1].filter(i => /^\/review-images\/[a-f0-9]{32}\.webp$/.test(i.image_path)).map(i => ({ url: i.image_path })) };
+  return { ...dto(recordsets[0][0]), images: recordsets[1].filter(i => /^\/review-images\/[a-f0-9]{32}\.webp$/.test(i.image_path)).map(i => ({ url: i.image_path })),
+    replies: repliesDto(recordsets[2], actor) };
 }
 // opts.onCommitting (lib/commit-hook.js): ctx = { before: { isHidden } cũ, product_id }. Đã ở đúng trạng thái đích -> vẫn
 // UPDATE (updated_at) + commit như cũ nhưng KHÔNG gọi hook. Trạng thái cũ lấy từ DELETED của chính câu UPDATE

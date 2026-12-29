@@ -77,6 +77,25 @@ const part=(card,name)=>card.children.find(c=>c.className===name);
   eq('variant label translates without replacing purchase snapshot',part(cards(r)[0],'pd-review-card-variant').textContent,'Variant: Đen lúc mua / Size M');
   eq('language change preserves selected filter',r.filters[6].getAttribute('aria-pressed'),'true');
   eq('all interactions preserve page route',r.win.location.href,'product.html?id=17');eq('no local/session review state is written',r.writes.length,0);
+  const kinds=card=>card.children.map(c=>c.className),replies=card=>card.children.filter(c=>c.className==='pd-review-reply');
+  const flat=el=>[el,...el.children.flatMap(flat)],texts=el=>flat(el).map(c=>c.textContent).join('|');
+  const html='Cảm ơn <img src=x onerror=alert(1)>\nHẹn gặp lại';
+  r=setup({reviews:()=>response(payload({reviews:[
+    {...review,replies:[{content:html,repliedAt:'2026-10-16T01:02:00Z',id:5551,canManage:true,displayName:'Tên nhân viên',role:'admin',author:{displayName:'Tên nhân viên',role:'staff'}},{content:'Phản hồi hai',repliedAt:'2026-10-16T18:30:00Z'}]},
+    {...review,id:90,replies:[{content:'Một phản hồi',repliedAt:'bad'}]},{...review,id:89,replies:[]},{...review,id:88},
+    {...review,id:87,replies:[null,{},{content:''},{content:' \n '},{content:7},'x']},{...review,id:86,replies:'x'}]}))});await wait();
+  eq('cards render many, one and zero replies; malformed items are skipped',cards(r).map(c=>replies(c).length),[2,1,0,0,0,0]);
+  eq('reply shows staff label and Vietnam time in API order',replies(cards(r)[0]).map(b=>b.children[0].children.map(c=>c.textContent)),
+    [['Phản hồi từ nhân viên','16/10/2026 - 08:02'],['Phản hồi từ nhân viên','17/10/2026 - 01:30']]);
+  eq('reply time keeps machine-readable UTC',replies(cards(r)[0])[0].children[0].children[1].dateTime,'2026-10-16T01:02:00.000Z');
+  eq('invalid reply time uses the neutral dash',replies(cards(r)[1])[0].children[0].children[1].textContent,'—');
+  const replyContent=replies(cards(r)[0])[0].children[1];
+  check('reply HTML stays plain text with line breaks',replyContent.textContent===html&&!replyContent.children.length&&!replyContent.innerHTML);
+  eq('replies come after comment and images',kinds(cards(r)[0]).slice(-4),['pd-review-card-comment','pd-review-card-images','pd-review-reply','pd-review-reply']);
+  check('extra name, role and id never render',!/Tên nhân viên|admin|staff|5551/.test(texts(cards(r)[0])));
+  const readsBeforeLanguage=r.calls.length+r.authCalls.length;r.i18n.current='en';r.doc.fire('langchange');await wait();
+  eq('reply label follows language',replies(cards(r)[0]).map(b=>b.children[0].children[0].textContent),['Reply from staff','Reply from staff']);
+  eq('language change calls no API',r.calls.length+r.authCalls.length,readsBeforeLanguage);
   // Real page metadata drives Next/Previous independently of data fixtures on other tests.
   r=setup({reviews:url=>response(payload({page:Number(url.searchParams.get('page'))}))});await wait();
   r.get('pd-reviews-next').click();await wait();check('page two disables Next',r.get('pd-reviews-next').disabled&&!r.get('pd-reviews-prev').disabled);
