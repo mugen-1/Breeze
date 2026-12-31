@@ -38,7 +38,7 @@ function setup(user) {
   {
     const r = setup({ uid: 'u1', displayName: 'An' });
     await wait();
-    eq('da dang nhap: muc Yeu thich nam giua Gio hang va Don hang', r.acts(), ['profile', 'cart', 'favourites', 'orders', 'logout']);
+    eq('da dang nhap: muc Yeu thich nam giua Gio hang va Don hang', r.acts(), ['profile', 'cart', 'favourites', 'orders', 'faq', 'logout']);
     eq('nhan Yeu thich tieng Viet', r.labels()[2], 'Yêu thích');
     check('muc Yeu thich la nut menu', r.pop.querySelector('[data-act="favourites"]').getAttribute('role') === 'menuitem' &&
       r.pop.querySelector('[data-act="favourites"]').getAttribute('type') === 'button');
@@ -55,7 +55,7 @@ function setup(user) {
   {
     const r = setup(null);
     await wait();
-    eq('chua dang nhap: khong co muc Yeu thich', r.acts(), ['cart', 'login']);
+    eq('chua dang nhap: khong co muc Yeu thich', r.acts(), ['cart', 'faq', 'login']);
     r.login({ uid: 'u2', displayName: 'Binh' });
     check('dang nhap xong -> hien muc Yeu thich', r.acts().includes('favourites'));
     r.login(null);
@@ -71,6 +71,22 @@ function setup(user) {
     eq('muc Gio hang van dung', r.location.href, 'cart.html');
     r.press('profile');
     eq('muc Thong tin tai khoan van dung', r.location.href, 'profile.html');
+  }
+
+  for (const [who, user, at] of [['da dang nhap', { uid: 'u1', displayName: 'An' }, 4], ['chua dang nhap', null, 1]]) {
+    const r = setup(user);
+    await wait();
+    const item = r.pop.querySelector('[data-act="faq"]');
+    eq(who + ': muc cau hoi thuong gap la nut menu', [item.tagName, item.getAttribute('role'), item.getAttribute('type')], ['BUTTON', 'menuitem', 'button']);
+    eq(who + ': nhan tieng Viet', r.labels()[at], 'Câu hỏi thường gặp');
+    I18N.current = 'en';
+    r.doc.fire('langchange');
+    eq(who + ': nhan tieng Anh', r.labels()[at], 'FAQ');
+    I18N.current = 'vi';
+    r.doc.fire('langchange');
+    r.press('faq');
+    eq(who + ': bam thi mo faq.html', r.location.href, 'faq.html');
+    check(who + ': chu trong menu nam tren mot dong', /\.acct-pop-btn\{[^}]*white-space:nowrap;/.test(r.doc.getElementById('acct-menu-style').textContent));
   }
 
   check('khoa acc.favourites co ca VI va EN', I18N.UI.vi['acc.favourites'] === 'Yêu thích' && I18N.UI.en['acc.favourites'] === 'Favorites');

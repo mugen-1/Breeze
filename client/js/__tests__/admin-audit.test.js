@@ -284,9 +284,9 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
     if (!m) throw new Error('KHÔNG cắt được ' + name + ' từ server/lib/audit.js — test phải FAIL');
     return [...m[1].matchAll(/'([A-Za-z_]+)'/g)].map(x => x[1]);
   };
-  eq('36 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [36, block('ACTIONS')]);
+  eq('39 ACTIONS khớp server/lib/audit.js (đúng thứ tự)', [r.util.ACTIONS.length, r.util.ACTIONS], [39, block('ACTIONS')]);
   eq('ENTITY_TYPES khớp server', r.util.ENTITY_TYPES, block('ENTITY_TYPES'));
-  eq('ô chọn hành động: Tất cả + 36 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
+  eq('ô chọn hành động: Tất cả + 39 hành động theo thứ tự ACTIONS', r.get('audit-action').children.map(o => o.value), [''].concat(block('ACTIONS')));
   const UI = r.i18n.UI;
   const used = new Set([...auditJs.matchAll(/'(admAudit\.[A-Za-z]+)'/g)].map(m => m[1])
     .concat([...html.matchAll(/data-i18n(?:-[a-z]+)?="(admAudit\.[A-Za-z.]+)"/g)].map(m => m[1]))
@@ -313,7 +313,7 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
       ['vi', 'en'].flatMap(l => Object.keys(UI[l]).filter(k => k.startsWith('admAudit.') && /Hủy đợt|Kết thúc sớm|cancel flash|end flash/i.test(UI[l][k])))],
     [[], [], []]);
   const flashOpt = v => r.get('audit-action').children.find(o => o.value === v);
-  eq('Flash Sale: ô chọn hành động có 3 action ngay trước 4 action voucher, nhãn VI', r.get('audit-action').children.slice(-7, -4).map(o => [o.value, o.textContent]),
+  eq('Flash Sale: ô chọn hành động có 3 action ngay trước 4 action voucher, nhãn VI', r.get('audit-action').children.slice(-10, -7).map(o => [o.value, o.textContent]),
     FLASH_ACTIONS.map(a => [a, r.util.labelOf('action', a)]));
   eq('Flash Sale: ô chọn không còn FLASH_SALE_CANCEL / FLASH_SALE_END', [flashOpt('FLASH_SALE_CANCEL'), flashOpt('FLASH_SALE_END')],
     [undefined, undefined]);
@@ -338,7 +338,7 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
   eq('voucher: nhãn VI 4 action + entity', VOUCHER_ACTIONS.map(a => r.util.labelOf('action', a)).concat(r.util.labelOf('entity', 'voucher')),
     ['Tạo mã giảm giá', 'Sửa mã giảm giá', 'Ngưng / mở lại mã giảm giá', 'Xoá mã giảm giá', 'Mã giảm giá']);
   const voucherOpt = v => r.get('audit-action').children.find(o => o.value === v);
-  eq('voucher: ô chọn hành động có 4 action ở cuối, nhãn VI', r.get('audit-action').children.slice(-4).map(o => [o.value, o.textContent]),
+  eq('voucher: ô chọn hành động có 4 action ngay trước 3 action FAQ, nhãn VI', r.get('audit-action').children.slice(-7, -3).map(o => [o.value, o.textContent]),
     VOUCHER_ACTIONS.map(a => [a, r.util.labelOf('action', a)]));
   eq('voucher: ô chọn loại đối tượng có voucher', r.get('audit-entity-type').children.map(o => o.value).includes('voucher'), true);
   await r.api.load(1, ADMIN_PERMS); await wait();
@@ -350,6 +350,24 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
   eq('voucher: đổi EN -> nhãn hàng, đối tượng và ô chọn', [dataRows(r)[0].children[2].textContent, allText(dataRows(r)[0].children[3]),
     ...VOUCHER_ACTIONS.map(a => voucherOpt(a).textContent)],
     ['Delete voucher', 'Voucher #4', 'Create voucher', 'Update voucher', 'Deactivate / reactivate voucher', 'Delete voucher']);
+
+  const FAQ_ACTIONS = ['FAQ_CREATE', 'FAQ_UPDATE', 'FAQ_DELETE'];
+  const FAQ_LOG = { id: '40', created_at: '2026-12-29T04:00:00.000Z', actor_role: 'admin', actor_user_id: 1,
+    actor_email: 'admin@example.test', actor_deleted: false, action: 'FAQ_DELETE', entity_type: 'faq', entity_id: '8',
+    before: null, after: null, ip: null, user_agent: null };
+  r = setupAudit({ responder: () => resp(200, page([FAQ_LOG])) });
+  eq('FAQ: nhãn VI 3 action + entity', FAQ_ACTIONS.map(a => r.util.labelOf('action', a)).concat(r.util.labelOf('entity', 'faq')),
+    ['Thêm câu hỏi thường gặp', 'Sửa câu hỏi thường gặp', 'Xoá câu hỏi thường gặp', 'Câu hỏi thường gặp']);
+  eq('FAQ: ô chọn hành động có 3 action ở cuối, nhãn VI', r.get('audit-action').children.slice(-3).map(o => [o.value, o.textContent]),
+    FAQ_ACTIONS.map(a => [a, r.util.labelOf('action', a)]));
+  eq('FAQ: ô chọn loại đối tượng có faq ở cuối', r.get('audit-entity-type').children.at(-1).value, 'faq');
+  await r.api.load(1, ADMIN_PERMS); await wait();
+  eq('FAQ: hàng hiện nhãn action + đối tượng VI', [dataRows(r)[0].children[2].textContent, allText(dataRows(r)[0].children[3])],
+    ['Xoá câu hỏi thường gặp', 'Câu hỏi thường gặp #8']);
+  eq('FAQ: before / after null -> không có dòng thay đổi', r.util.diffRows(null, null), { columns: [], rows: [] });
+  r.i18n.current = 'en'; r.doc.fire('langchange'); await wait();
+  eq('FAQ: đổi EN -> nhãn action + entity', FAQ_ACTIONS.map(a => r.util.labelOf('action', a)).concat(r.util.labelOf('entity', 'faq')),
+    ['Create FAQ', 'Update FAQ', 'Delete FAQ', 'FAQ']);
 
   // ---- 14. Gắn tab vào admin.js: danh sách tab, firstPermittedView, đóng mặc định ----
   const NAV = [...html.matchAll(/<button type="button" class="adm-nav-item[^"]*" data-nav="([a-z]+)"(?: data-perm="([a-z_:|]+)")?/g)].map(m => [m[1], m[2] || null]);
@@ -376,7 +394,7 @@ const ADMIN_PERMS = ['audit:read_admin', 'audit:read_customer'], STAFF_PERMS = [
       active: () => { const a = navs.find(n => n.classList.contains('active')); return g('view-profile').style.display === 'block' ? 'profile' : a && a.getAttribute('data-nav'); },
       login: async () => { auth({ uid: 'u1' }); await wait(50); } };
   }
-  const OLD_TABS = ['dashboard', 'products', 'statistics', 'orders', 'blacklist', 'vouchers', 'flashsales', 'users', 'feedback', 'reviews', 'wishlist', 'suppliers', 'receipts'];
+  const OLD_TABS = ['dashboard', 'products', 'statistics', 'orders', 'blacklist', 'vouchers', 'flashsales', 'users', 'feedback', 'reviews', 'wishlist', 'faqs', 'suppliers', 'receipts'];
   for (const [who, me] of [['admin', adminMe()], ['staff', staffMe()]]) {
     const a = setupAdmin(me); await a.login();
     eq(who + ': tab như trước + auditlog', a.visible(), OLD_TABS.concat('auditlog'));

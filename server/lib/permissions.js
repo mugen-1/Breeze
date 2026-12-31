@@ -29,6 +29,9 @@ const PERMISSIONS = Object.freeze([
   'voucher:read',
   'voucher:write',
   'voucher:manage',
+  'faq:read',
+  'faq:write',
+  'faq:delete',
 ]);
 
 const MATRIX = Object.freeze({
@@ -46,6 +49,7 @@ const MATRIX = Object.freeze({
     'receipt:read', 'receipt:create', 'receipt:receive',
     'flash:read', 'flash:write',
     'voucher:read', 'voucher:write',
+    'faq:read', 'faq:write',
   ]),
   customer: [],
 });

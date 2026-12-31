@@ -1,0 +1,31 @@
+    <main class="faq-wrapper" id="faq-wrapper">
+        <h1 class="faq-heading" id="faq-heading" tabindex="-1" data-i18n="faq.heading">Câu hỏi thường gặp</h1>
+        <div class="faq-search" role="search">
+            <i class="fa fa-search" aria-hidden="true"></i>
+            <input type="search" class="faq-search-input" id="faq-search" maxlength="100" autocomplete="off" placeholder="Bạn cần hỗ trợ gì?" data-i18n-ph="faq.searchPh" aria-label="Tìm câu hỏi thường gặp" data-i18n-aria="faq.searchAria">
+        </div>
+        <p class="faq-sr-only" id="faq-count" role="status" aria-live="polite"></p>
+
+        <div class="faq-notice" id="faq-loading" role="status">
+            <p data-i18n="faq.loading">Đang tải câu hỏi…</p>
+        </div>
+        <div class="faq-notice" id="faq-error" role="alert" hidden>
+            <p data-i18n="faq.error">Không tải được câu hỏi thường gặp.</p>
+            <button type="button" class="faq-btn" id="faq-retry" data-action="faq-retry" data-i18n="faq.retry">Thử lại</button>
+        </div>
+        <div class="faq-notice" id="faq-empty" hidden>
+            <p data-i18n="faq.empty">Chưa có câu hỏi nào.</p>
+        </div>
+        <div class="faq-notice" id="faq-no-match" hidden>
+            <p data-i18n="faq.noMatch">Không tìm thấy câu hỏi phù hợp</p>
+        </div>
+
+        <div class="faq-groups" id="faq-groups" hidden></div>
+
+        <section class="faq-contact" aria-labelledby="faq-contact-title">
+            <h2 class="faq-contact-title" id="faq-contact-title" data-i18n="faq.contactTitle">Liên hệ</h2>
+            <p class="faq-contact-text" data-i18n="faq.contactText">Bạn chưa tìm thấy câu trả lời? Hãy nhắn cho chúng tôi.</p>
+            <button type="button" class="faq-btn" id="faq-chat" data-action="faq-chat" data-i18n="faq.chat">Chat với chúng tôi</button>
+            <p class="faq-chat-error" id="faq-chat-error" role="alert" data-i18n="faq.chatError" hidden>Chưa mở được khung chat, vui lòng thử lại sau.</p>
+        </section>
+    </main>

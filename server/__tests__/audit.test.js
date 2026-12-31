@@ -26,16 +26,18 @@ const SECRETS = { card_number: '4111111111111111', cvv: '123', idToken: 'tok', f
 const SUPPLY_ACTIONS = ['SUPPLIER_CREATE', 'SUPPLIER_UPDATE', 'SUPPLIER_STATUS', 'RECEIPT_CREATE', 'RECEIPT_UPDATE',
   'RECEIPT_SUBMIT', 'RECEIPT_APPROVE', 'RECEIPT_REJECT', 'RECEIPT_CANCEL', 'RECEIPT_RECEIVE'];
 const VOUCHER_ACTIONS = ['VOUCHER_CREATE', 'VOUCHER_UPDATE', 'VOUCHER_STATUS', 'VOUCHER_DELETE'];
+const FAQ_ACTIONS = ['FAQ_CREATE', 'FAQ_UPDATE', 'FAQ_DELETE'];
 
 test('ACTIONS / ENTITY_TYPES đúng danh sách, không sửa được', () => {
-  assert.equal(ACTIONS.length, 36);
+  assert.equal(ACTIONS.length, 39);
   assert.ok(ACTIONS.includes('ORDER_DELETE') && ACTIONS.includes('REVIEW_DELETE'));
-  assert.deepEqual(ACTIONS.slice(ACTIONS.indexOf('REVIEW_DELETE') + 1, -17), ['REVIEW_REPLY_CREATE', 'REVIEW_REPLY_UPDATE', 'REVIEW_REPLY_DELETE'], '3 action phản hồi ngay sau REVIEW_DELETE');
-  assert.deepEqual(ACTIONS.slice(-17, -7), SUPPLY_ACTIONS, '10 action nhà cung cấp / phiếu nhập ngay trước 3 action flash');
-  assert.deepEqual(ACTIONS.slice(-7, -4), ['FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP'], '3 action flash ngay trước 4 action voucher');
-  assert.deepEqual(ACTIONS.slice(-4), VOUCHER_ACTIONS, '4 action voucher ở cuối danh sách');
+  assert.deepEqual(ACTIONS.slice(ACTIONS.indexOf('REVIEW_DELETE') + 1, -20), ['REVIEW_REPLY_CREATE', 'REVIEW_REPLY_UPDATE', 'REVIEW_REPLY_DELETE'], '3 action phản hồi ngay sau REVIEW_DELETE');
+  assert.deepEqual(ACTIONS.slice(-20, -10), SUPPLY_ACTIONS, '10 action nhà cung cấp / phiếu nhập ngay trước 3 action flash');
+  assert.deepEqual(ACTIONS.slice(-10, -7), ['FLASH_SALE_CREATE', 'FLASH_SALE_UPDATE', 'FLASH_SALE_STOP'], '3 action flash ngay trước 4 action voucher');
+  assert.deepEqual(ACTIONS.slice(-7, -3), VOUCHER_ACTIONS, '4 action voucher ngay trước 3 action faq');
+  assert.deepEqual(ACTIONS.slice(-3), FAQ_ACTIONS, '3 action faq ở cuối danh sách');
   assert.equal(new Set(ACTIONS).size, ACTIONS.length, 'không trùng');
-  assert.deepEqual([...ENTITY_TYPES], ['order', 'product', 'user', 'review', 'supplier', 'receipt', 'flash_sale', 'voucher']);
+  assert.deepEqual([...ENTITY_TYPES], ['order', 'product', 'user', 'review', 'supplier', 'receipt', 'flash_sale', 'voucher', 'faq']);
   assert.ok(Object.isFrozen(ACTIONS) && Object.isFrozen(ENTITY_TYPES));
 });
 
@@ -84,6 +86,24 @@ test('action voucher: buildAuditRow nhận 4 action với entity voucher (admin,
   }
   for (const entityType of ['vouchers', 'VOUCHER', 'coupon']) {
     assert.throws(() => row(mkReq('admin'), { action: 'VOUCHER_CREATE', entityType }), /entityType/, entityType);
+  }
+});
+
+test('action FAQ: buildAuditRow nhận 3 action với entity faq, before / after NULL (admin, staff, cli); action / entity lạ bị từ chối', () => {
+  for (const action of FAQ_ACTIONS) {
+    for (const req of [mkReq('admin'), mkReq('staff')]) {
+      const r = row(req, { action, entityType: 'faq', entityId: 8, before: null, after: null });
+      assert.deepEqual([r.action, r.entity_type, r.entity_id, r.actor_role, r.before_json, r.after_json],
+        [action, 'faq', '8', req.user.role, null, null]);
+    }
+    const c = row(null, { action, entityType: 'faq', entityId: 8, actor: { role: 'cli' } });
+    assert.deepEqual([c.action, c.entity_type, c.actor_role], [action, 'faq', 'cli']);
+  }
+  for (const action of ['FAQ_HIDE', 'FAQ_STATUS', 'faq_create', 'FAQ']) {
+    assert.throws(() => row(mkReq('admin'), { action, entityType: 'faq' }), /action không hợp lệ/, action);
+  }
+  for (const entityType of ['faqs', 'FAQ', 'question']) {
+    assert.throws(() => row(mkReq('admin'), { action: 'FAQ_CREATE', entityType }), /entityType/, entityType);
   }
 });
 

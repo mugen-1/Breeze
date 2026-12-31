@@ -48,6 +48,7 @@ if (!fs.existsSync(path.join(SERVER, '.env'))) {
    Nếu 4 bảng dưới đây đang tồn tại thì DROP TABLE users/products sẽ THẤT BẠI vì
    vướng FK -> phải gỡ chúng TRƯỚC. Chỉ chạy ở chế độ --fresh. */
 const DROP_DEPENDENTS_SQL = [
+  "IF OBJECT_ID('dbo.faqs','U') IS NOT NULL DROP TABLE dbo.faqs;",
   "IF OBJECT_ID('dbo.wishlists','U') IS NOT NULL DROP TABLE dbo.wishlists;",
   "IF OBJECT_ID('dbo.notifications','U') IS NOT NULL DROP TABLE dbo.notifications;",
   "IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name='FK_orders_voucher' AND parent_object_id=OBJECT_ID('dbo.orders')) ALTER TABLE dbo.orders DROP CONSTRAINT FK_orders_voucher;",
@@ -189,6 +190,8 @@ const STEPS = [
     desc: 'CK_vouchers_audience nhận thêm nhóm khách walkin, occasional, loyal; không sửa dữ liệu' },
   { type: 'sql', file: 'db/migrations/036_review_replies.sql',
     desc: 'Bảng phản hồi đánh giá (review_replies) + loại thông báo review_reply; không sửa dữ liệu' },
+  { type: 'sql', file: 'db/migrations/037_faqs.sql',
+    desc: 'Bảng câu hỏi thường gặp (faqs) + 20 câu mẫu, chỉ nạp khi bảng vừa tạo' },
 ];
 
 if (FRESH) {
@@ -210,7 +213,7 @@ let done = 0, skipped = 0;
 
 for (let idx = 0; idx < STEPS.length; idx++) {
   const step = STEPS[idx];
-  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032|033|034|035|036)_/.test(step.file)) {
+  if (BEFORE_VARIANTS && /db\/migrations\/(01[23456789]|02[0-9]|030|031|032|033|034|035|036|037)_/.test(step.file)) {
     skipped++;
     continue;
   }

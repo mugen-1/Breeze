@@ -78,6 +78,7 @@
             if (which !== 'panel' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.reset();
             if (which !== 'panel' && window.BreezeAdminVouchers) window.BreezeAdminVouchers.reset();
             if (which !== 'panel' && window.BreezeAdminWishlist) window.BreezeAdminWishlist.reset();
+            if (which !== 'panel' && window.BreezeAdminFaqs) window.BreezeAdminFaqs.reset();
             if (which !== 'panel' && window.BreezeAdminNotifications) window.BreezeAdminNotifications.reset();
             if (which === 'panel') {
                 $('panel').style.display = 'block';
@@ -192,6 +193,7 @@
                 case 'flashsales': break;
                 case 'vouchers': break;
                 case 'wishlist': break;
+                case 'faqs': break;
                 default: loadDashboard();
             }
             if ($('inventory-modal').classList.contains('open') && _inventoryData) renderInventory(_inventoryData);
@@ -216,6 +218,7 @@
             users: 'view-users',
             reviews: 'view-reviews',
             wishlist: 'view-wishlist',
+            faqs: 'view-faqs',
             blacklist: 'view-blacklist',
             feedback: 'view-feedback',
             profile: 'view-profile',     // không có nút trong menu trái — mở từ popup user card
@@ -253,6 +256,7 @@
             if (t === 'receipts' && window.BreezeAdminReceipts) window.BreezeAdminReceipts.load(1, _perms.slice());
             if (t === 'flashsales' && window.BreezeAdminFlashSales) window.BreezeAdminFlashSales.load(1, _perms.slice());
             if (t === 'vouchers' && window.BreezeAdminVouchers) window.BreezeAdminVouchers.load(1, _perms.slice());
+            if (t === 'faqs' && window.BreezeAdminFaqs) window.BreezeAdminFaqs.load(1, _perms.slice());
             if (t === 'feedback' && window.BreezeAdminSupport) window.BreezeAdminSupport.load(1);
             else if (window.BreezeAdminSupport) window.BreezeAdminSupport.hide();
         }

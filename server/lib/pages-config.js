@@ -124,6 +124,10 @@ module.exports = {
     view: 'favourites', title: 'Sản Phẩm Yêu Thích - BREEZE', i18nTitle: 'title.favourites',
     bodyClass: 'sitehdr', pageCss: ['favourites.css'], pageJs: ['page-favourites.js'],
   },
+  faq: {
+    view: 'faq', title: 'Câu hỏi thường gặp - BREEZE', i18nTitle: 'title.faq',
+    bodyClass: 'sitehdr', pageCss: ['faq.css'], pageJs: ['page-faq.js'],
+  },
 
   /* --- Trang chủ ----------------------------------------------------------------
      Biến thể header thứ 3: <header> riêng có slider, KHÔNG dùng policy-header.

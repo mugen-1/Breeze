@@ -47,6 +47,7 @@ router.use('/receipts', require('./admin-receipts'));
 router.use('/flash-sales', require('./admin-flash-sales'));
 router.use('/vouchers', require('./admin-vouchers'));
 router.use('/wishlist', require('./admin-wishlist'));
+router.use('/faqs', require('./admin-faqs'));
 
 // Bộ lọc gồm cả trạng thái legacy; mục tiêu chuyển trạng thái do order-state.js quản lý.
 const ORDER_STATUSES = ALL_STATUSES;

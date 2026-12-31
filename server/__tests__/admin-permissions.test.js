@@ -64,6 +64,7 @@ const SUB_ROUTERS = new Map([
   [require('../routes/admin-flash-sales'), '/flash-sales'],
   [require('../routes/admin-vouchers'), '/vouchers'],
   [require('../routes/admin-wishlist'), '/wishlist'],
+  [require('../routes/admin-faqs'), '/faqs'],
 ]);
 
 const app = express();
@@ -210,6 +211,11 @@ const EXPECTED = {
   'PATCH /vouchers/:id/status': 'voucher:manage',
   'DELETE /vouchers/:id': 'voucher:manage',
   'GET /wishlist/': 'product:read',
+  'GET /faqs/': 'faq:read',
+  'GET /faqs/:id': 'faq:read',
+  'POST /faqs/': 'faq:write',
+  'PUT /faqs/:id': 'faq:write',
+  'DELETE /faqs/:id': 'faq:delete',
 };
 
 test('cổng chung của router admin: verifyFirebaseToken rồi requireBackOffice, trước mọi route', () => {
@@ -402,7 +408,7 @@ test('GET /api/me trả permissions theo role (đúng thứ tự khai báo)', as
     admin: [...PERMISSIONS],
     staff: PERMISSIONS.filter(p => !['product:delete', 'order:delete', 'user:view_admin_detail',
       'user:blacklist_release', 'user:manage_role', 'audit:read_admin', 'supplier:write', 'receipt:approve', 'flash:manage',
-      'voucher:manage'].includes(p)),
+      'voucher:manage', 'faq:delete'].includes(p)),
     customer: [],
   };
   for (const [role, perms] of Object.entries(expected)) {
@@ -448,6 +454,17 @@ test('GET /api/me: quyền voucher — admin 3, staff voucher:read + voucher:wri
     const r = await call('GET', '/api/me');
     assert.equal(r.status, 200, role);
     assert.deepEqual(r.body.permissions.filter(voucher), perms, role);
+  }
+});
+
+test('GET /api/me: quyền FAQ — admin 3, staff faq:read + faq:write, customer 0', async () => {
+  const faq = p => p.startsWith('faq:');
+  const expected = { admin: ['faq:read', 'faq:write', 'faq:delete'], staff: ['faq:read', 'faq:write'], customer: [] };
+  for (const [role, perms] of Object.entries(expected)) {
+    state.role = role;
+    const r = await call('GET', '/api/me');
+    assert.equal(r.status, 200, role);
+    assert.deepEqual(r.body.permissions.filter(faq), perms, role);
   }
 });
 

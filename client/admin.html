@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="css/admin-flash-sales.css">
     <link rel="stylesheet" href="css/admin-vouchers.css">
     <link rel="stylesheet" href="css/admin-wishlist.css">
+    <link rel="stylesheet" href="css/admin-faqs.css">
     <link rel="stylesheet" href="css/order-payment.css">
     <link rel="stylesheet" href="css/admin-notifications.css">
     <link rel="stylesheet" href="css/admin-review-reply.css">
@@ -113,6 +114,9 @@
                 </button>
                 <button type="button" class="adm-nav-item" data-nav="wishlist" data-perm="product:read" aria-controls="view-wishlist">
                     <i class="fa fa-heart-o" aria-hidden="true"></i> <span data-i18n="admWish.title">Yêu thích</span>
+                </button>
+                <button type="button" class="adm-nav-item" data-nav="faqs" data-perm="faq:read" aria-controls="view-faqs">
+                    <i class="fa fa-question-circle-o" aria-hidden="true"></i> <span data-i18n="admFaq.title">Câu hỏi thường gặp</span>
                 </button>
             </div>
             <div class="adm-nav-group" role="group" aria-labelledby="adm-nav-g-admin">
@@ -649,6 +653,48 @@
                         <tr><td colspan="4" class="adm-loading" data-i18n="com.loading">Đang tải…</td></tr>
                     </tbody>
                 </table>
+            </div>
+        </section>
+
+        <section id="view-faqs" style="display:none;" aria-labelledby="faq-title">
+            <h1 class="adm-page-title" tabindex="-1" id="faq-title" data-i18n="admFaq.title">Câu hỏi thường gặp</h1>
+            <div class="sup-head">
+                <form class="adm-toolbar sup-filters" id="faq-search-form" role="search" novalidate>
+                    <div class="sup-filter">
+                        <label for="faq-group" data-i18n="admFaq.group">Nhóm</label>
+                        <select id="faq-group">
+                            <option value="" data-i18n="admFaq.groupAll">Tất cả</option>
+                            <option value="returns" data-i18n="faq.group.returns">Đổi trả</option>
+                            <option value="shipping" data-i18n="faq.group.shipping">Giao hàng</option>
+                            <option value="orders" data-i18n="faq.group.orders">Đơn hàng và thanh toán</option>
+                            <option value="shopping" data-i18n="faq.group.shopping">Mua sắm và ưu đãi</option>
+                            <option value="account" data-i18n="faq.group.account">Tài khoản</option>
+                        </select>
+                    </div>
+                    <div class="sup-filter">
+                        <label for="faq-q" data-i18n="admFaq.searchLabel">Tìm kiếm</label>
+                        <input type="text" id="faq-q" maxlength="100" autocomplete="off" placeholder="Tìm câu hỏi" data-i18n-ph="admFaq.search">
+                    </div>
+                    <button type="submit" class="adm-btn small" id="faq-search-btn" data-i18n="admFaq.searchBtn">Tìm</button>
+                </form>
+                <button type="button" class="adm-btn small" id="faq-add" data-perm="faq:write" aria-haspopup="dialog" aria-controls="faq-modal"><i class="fa fa-plus" aria-hidden="true"></i> <span data-i18n="admFaq.add">Thêm câu hỏi</span></button>
+            </div>
+            <div class="adm-table-wrap" tabindex="0" role="region" aria-labelledby="faq-title">
+                <table class="adm-table">
+                    <thead><tr>
+                        <th scope="col" class="faq-col-group" data-i18n="admFaq.thGroup">Nhóm</th><th scope="col" class="num faq-col-order" data-i18n="admFaq.thOrder">Thứ tự</th>
+                        <th scope="col" class="faq-col-question" data-i18n="admFaq.thQuestion">Câu hỏi</th><th scope="col" data-i18n="admFaq.thAnswer">Câu trả lời</th>
+                        <th scope="col" class="faq-col-actions" data-i18n="admFaq.thActions">Thao tác</th>
+                    </tr></thead>
+                    <tbody id="faq-body">
+                        <tr><td colspan="5" class="adm-loading" data-i18n="com.loading">Đang tải…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="adm-pager" id="faq-pager" hidden>
+                <button type="button" id="faq-prev" data-i18n="adm.pgPrev">Trước</button>
+                <span id="faq-page" aria-live="polite"></span>
+                <button type="button" id="faq-next" data-i18n="adm.pgNext">Sau</button>
             </div>
         </section>
 
@@ -1201,6 +1247,70 @@
             </div>
         </div>
     </div>
+    <div class="modal-backdrop" id="faq-modal" role="dialog" aria-modal="true" aria-labelledby="faq-modal-title">
+        <div class="modal-card faq-card">
+            <h3 id="faq-modal-title" data-i18n="admFaq.modalAdd">Thêm câu hỏi</h3>
+            <div class="modal-err" id="faq-modal-err" role="alert"></div>
+            <form id="faq-form" autocomplete="off" novalidate>
+                <div class="fld-row">
+                    <div class="fld">
+                        <label for="faq-f-group_code"><span data-i18n="admFaq.f.group_code">Nhóm</span> <span class="req" aria-hidden="true">*</span></label>
+                        <select id="faq-f-group_code" required aria-required="true" aria-describedby="faq-e-group_code">
+                            <option value="" data-i18n="admFaq.groupPick">Chọn nhóm</option>
+                            <option value="returns" data-i18n="faq.group.returns">Đổi trả</option>
+                            <option value="shipping" data-i18n="faq.group.shipping">Giao hàng</option>
+                            <option value="orders" data-i18n="faq.group.orders">Đơn hàng và thanh toán</option>
+                            <option value="shopping" data-i18n="faq.group.shopping">Mua sắm và ưu đãi</option>
+                            <option value="account" data-i18n="faq.group.account">Tài khoản</option>
+                        </select>
+                        <p class="sup-field-err" id="faq-e-group_code" hidden></p>
+                    </div>
+                    <div class="fld">
+                        <label for="faq-f-display_order"><span data-i18n="admFaq.f.display_order">Thứ tự</span> <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="faq-f-display_order" min="0" max="9999" step="1" inputmode="numeric" required aria-required="true" aria-describedby="faq-e-display_order faq-order-hint">
+                        <p class="sup-field-err" id="faq-e-display_order" hidden></p>
+                        <p class="hint" id="faq-order-hint" data-i18n="admFaq.orderHint">Số nhỏ hiển thị trước</p>
+                    </div>
+                </div>
+                <div class="fld">
+                    <label for="faq-f-question_vi"><span data-i18n="admFaq.f.question_vi">Câu hỏi (Tiếng Việt)</span> <span class="req" aria-hidden="true">*</span></label>
+                    <input type="text" id="faq-f-question_vi" maxlength="300" required aria-required="true" aria-describedby="faq-e-question_vi">
+                    <p class="sup-field-err" id="faq-e-question_vi" hidden></p>
+                </div>
+                <div class="fld">
+                    <label for="faq-f-answer_vi"><span data-i18n="admFaq.f.answer_vi">Câu trả lời (Tiếng Việt)</span> <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="faq-f-answer_vi" maxlength="2000" required aria-required="true" aria-describedby="faq-e-answer_vi" rows="4"></textarea>
+                    <p class="sup-field-err" id="faq-e-answer_vi" hidden></p>
+                </div>
+                <div class="fld">
+                    <label for="faq-f-question_en"><span data-i18n="admFaq.f.question_en">Câu hỏi (Tiếng Anh)</span></label>
+                    <input type="text" id="faq-f-question_en" maxlength="300" aria-describedby="faq-e-question_en">
+                    <p class="sup-field-err" id="faq-e-question_en" hidden></p>
+                </div>
+                <div class="fld">
+                    <label for="faq-f-answer_en"><span data-i18n="admFaq.f.answer_en">Câu trả lời (Tiếng Anh)</span></label>
+                    <textarea id="faq-f-answer_en" maxlength="2000" aria-describedby="faq-e-answer_en faq-en-hint" rows="4"></textarea>
+                    <p class="sup-field-err" id="faq-e-answer_en" hidden></p>
+                    <p class="hint" id="faq-en-hint" data-i18n="admFaq.enHint">Để trống thì khách xem tiếng Anh sẽ thấy bản tiếng Việt</p>
+                </div>
+            </form>
+            <div class="modal-foot">
+                <button type="button" class="adm-btn ghost small" id="faq-cancel" data-i18n="com.cancel">Hủy</button>
+                <button type="submit" form="faq-form" class="adm-btn small" id="faq-save" data-i18n="admFaq.save">Lưu</button>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop" id="faq-confirm" role="alertdialog" aria-modal="true" aria-labelledby="faq-confirm-title" aria-describedby="faq-confirm-msg" tabindex="-1">
+        <div class="modal-card">
+            <h3 id="faq-confirm-title" data-i18n="admFaq.confirmTitle">Xoá câu hỏi?</h3>
+            <p id="faq-confirm-msg"></p>
+            <p class="modal-err sup-confirm-err" id="faq-confirm-err" role="alert"></p>
+            <div class="modal-foot">
+                <button type="button" class="adm-btn ghost small" id="faq-confirm-cancel" data-i18n="com.cancel">Hủy</button>
+                <button type="button" class="adm-btn danger small" id="faq-confirm-ok" data-i18n="admFaq.delete">Xoá</button>
+            </div>
+        </div>
+    </div>
     <div class="modal-backdrop" id="fls-modal" role="dialog" aria-modal="true" aria-labelledby="fls-modal-title">
         <div class="modal-card fls-card">
             <h3 id="fls-modal-title" data-i18n="admFlash.modalView">Chương trình Flash Sale</h3>
@@ -1566,6 +1676,7 @@
     <script src="js/admin-flash-sales.js"></script>
     <script src="js/admin-vouchers.js"></script>
     <script src="js/admin-wishlist.js"></script>
+    <script src="js/admin-faqs.js"></script>
     <script src="js/account-details.js"></script>
     <script src="js/admin.js"></script>
     <script src="js/change-password.js"></script>

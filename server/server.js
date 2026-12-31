@@ -23,6 +23,7 @@ const { cspNonce, logCspMode, buildCors, buildHelmet, buildApiLimiter, allowedOr
 const categoriesRouter = require('./routes/categories');
 const productsRouter = require('./routes/products');
 const flashSalesRouter = require('./routes/flash-sales');
+const faqsRouter = require('./routes/faqs');
 const meRouter = require('./routes/me');
 const cartRouter = require('./routes/cart');
 const wishlistRouter = require('./routes/wishlist');
@@ -98,6 +99,7 @@ try {
 app.use('/api/categories', categoriesRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/flash-sales', flashSalesRouter);
+app.use('/api/faqs', faqsRouter);
 app.use('/api/me', meRouter);
 app.use('/api/cart', cartRouter);
 app.use('/api/wishlist', wishlistRouter);

@@ -127,6 +127,7 @@
     profile: 'profile',   // Thông tin tài khoản
     cart: 'cart',         // Giỏ hàng
     favourites: 'favourites',
+    faq: 'faq',
     orders: 'orders',     // Đơn hàng ("Đơn Hàng Của Tôi")
   };
 
@@ -221,6 +222,7 @@
         '</button>' +
         '<button type="button" class="acct-pop-btn" data-act="favourites" role="menuitem">' + _t('acc.favourites') + '</button>' +
         '<button type="button" class="acct-pop-btn" data-act="orders" role="menuitem">' + _t('acc.orders') + '</button>' +
+        '<button type="button" class="acct-pop-btn" data-act="faq" role="menuitem">' + _t('acc.faq') + '</button>' +
         '<button type="button" class="acct-pop-btn acct-pop-btn--sep" data-act="logout" role="menuitem">' + _t('com.signout') + '</button>';
     } else {
       greet.hidden = true;
@@ -230,6 +232,7 @@
         '<button type="button" class="acct-pop-btn" data-act="cart" role="menuitem">' +
           _t('acc.cart') + '<span class="cart-badge acct-pop-badge">0</span>' +
         '</button>' +
+        '<button type="button" class="acct-pop-btn" data-act="faq" role="menuitem">' + _t('acc.faq') + '</button>' +
         '<button type="button" class="acct-pop-btn acct-pop-btn--sep" data-act="login" role="menuitem">' + _t('com.signin') + '</button>';
     }
     // Badge trong menu vừa được dựng lại -> đồng bộ số lượng ngay (cart.js quét .cart-badge).
@@ -311,7 +314,7 @@
       '@media (max-width:600px){.acct-greet{display:none;}}' +
       '.acct-pop-btn{appearance:none;-webkit-appearance:none;border:0;background:transparent;' +
         'font:inherit;font-size:14px;letter-spacing:.02em;color:var(--c-ink,#0e0e0e);' +
-        'text-align:left;padding:10px 14px;cursor:pointer;border-radius:7px;' +
+        'text-align:left;white-space:nowrap;padding:10px 14px;cursor:pointer;border-radius:7px;' +
         'display:flex;align-items:center;justify-content:space-between;gap:12px;' +
         'transition:background-color .18s var(--ease,ease),color .18s var(--ease,ease);}' +
       // Gạch ngăn trước "Đăng xuất" — tách hành động rời phiên khỏi nhóm điều hướng.
